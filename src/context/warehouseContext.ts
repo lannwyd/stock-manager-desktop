@@ -27,6 +27,7 @@ export type WarehouseContextType = {
     selectedWarehouseId: string | null;
     setSelectedWarehouseId: (id: string | null) => void;
     selectedWarehouse: Warehouse | null;
+    lastUpdated: Date | null;
 };
 
 const WarehouseContext = createContext<WarehouseContextType | undefined>(undefined);
@@ -36,6 +37,7 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [selectedWarehouseId, setSelectedWarehouseId] = useState<string | null>(null);
+    const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -68,6 +70,7 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
             setError(fetchError.message);
         } else {
             setWarehouses((data as unknown as Warehouse[]) ?? []);
+            setLastUpdated(new Date());
         }
         setLoading(false);
     }, []);
@@ -94,8 +97,9 @@ export function WarehouseProvider({ children }: { children: React.ReactNode }) {
             selectedWarehouseId,
             setSelectedWarehouseId,
             selectedWarehouse,
+            lastUpdated,
         }),
-        [warehouses, loading, error, fetchData, selectedWarehouseId, selectedWarehouse]
+        [warehouses, loading, error, fetchData, selectedWarehouseId, selectedWarehouse, lastUpdated]
     );
 
     return React.createElement(WarehouseContext.Provider, { value }, children);

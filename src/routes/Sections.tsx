@@ -1,379 +1,417 @@
+import { Check, ChevronLeft, LayoutGrid, Pencil, Pill, Plus, Trash2, X } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AppShell } from '../components/layout/AppShell';
+import { ConfirmDeleteDrawer } from '../components/shared/ConfirmDeleteDrawer';
+import { EmptyStateCard } from '../components/shared/EmptyStateCard';
+import { SlideOverDrawer } from '../components/shared/SlideOverDrawer';
+import { StatCard } from '../components/shared/StatCard';
+import { StateView } from '../components/shared/StateView';
 import { useWarehouseContext } from '../context/warehouseContext';
+import {
+  countDistinctProductsInSection,
+  countDistinctProductsInSections,
+  formatMedicineCount,
+} from '../lib/inventory';
+import { COLOR_OPTIONS, resolveSectionColor } from '../lib/sectionColors';
 import { supabase } from '../lib/supabase';
-import { useNavigate } from 'react-router-dom';
-import { Lottie } from 'lottie-react';
-import { RefreshCw, ChevronRight, Layers, Package, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import chatbotAnimation from '../assets/animations/chatbot.json';
-import errorAnimation from '../assets/animations/Error.json';
-
-const COLOR_OPTIONS = [
-    { label: 'أبيض', value: 'bg-white' },
-    { label: 'برتقالي', value: 'bg-orange-100' },
-    { label: 'أصفر', value: 'bg-yellow-100' },
-    { label: 'أزرق', value: 'bg-blue-100' },
-    { label: 'أخضر', value: 'bg-green-100' },
-    { label: 'وردي', value: 'bg-pink-100' },
-    { label: 'بنفسجي', value: 'bg-purple-100' },
-    { label: 'أحمر', value: 'bg-red-100' },
-    { label: 'رمادي', value: 'bg-slate-200' },
-    { label: 'سماوي', value: 'bg-cyan-100' },
-    { label: 'ليموني', value: 'bg-lime-100' },
-];
+import type { Section } from '../types/types';
 
 export default function Sections() {
-    const { selectedWarehouse, loading, error, refresh } = useWarehouseContext();
-    const navigate = useNavigate();
+  const { selectedWarehouse, loading, error, refresh } = useWarehouseContext();
 
-    const [addVisible, setAddVisible] = useState(false);
-    const [newName, setNewName] = useState('');
-    const [newColor, setNewColor] = useState(COLOR_OPTIONS[0].value);
-    const [submitting, setSubmitting] = useState(false);
+  const [addVisible, setAddVisible] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newColor, setNewColor] = useState<string>(COLOR_OPTIONS[0].value);
+  const [addError, setAddError] = useState<string | null>(null);
 
-    const [editVisible, setEditVisible] = useState(false);
-    const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
-    const [editName, setEditName] = useState('');
-    const [editColor, setEditColor] = useState(COLOR_OPTIONS[0].value);
+  const [editVisible, setEditVisible] = useState(false);
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editColor, setEditColor] = useState<string>(COLOR_OPTIONS[0].value);
+  const [editError, setEditError] = useState<string | null>(null);
 
-    const [refreshing, setRefreshing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Section | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-    const onRefresh = useCallback(async () => {
-        setRefreshing(true);
-        await refresh();
-        setRefreshing(false);
-    }, [refresh]);
+  const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-    if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={chatbotAnimation} loop={true} />
-                </div>
-                <p className="font-bold text-xl mt-4">يتم التحميل ...</p>
-            </div>
-        );
-    }
+  const addInputRef = useRef<HTMLInputElement>(null);
+  const editInputRef = useRef<HTMLInputElement>(null);
 
-    if (error) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={errorAnimation} loop={true} />
-                </div>
-            </div>
-        );
-    }
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await refresh();
+    setRefreshing(false);
+  }, [refresh]);
 
-    const sections = selectedWarehouse?.sections ?? [];
-
-    const totalProducts = new Set(
-        sections.flatMap((section) =>
-            (section.floors ?? []).flatMap((floor) =>
-                (floor.stock_batches ?? []).map((batch) => batch.products?.name)
-            )
-        )
-    ).size;
-
-    const openAddModal = () => {
-        setNewName('');
-        setNewColor(COLOR_OPTIONS[0].value);
-        setAddVisible(true);
-    };
-
-    const handleAddSection = async () => {
-        if (!newName.trim()) {
-            alert('اسم مفقود: يرجى إدخال اسم القسم.');
-            return;
-        }
-        if (!selectedWarehouse) return;
-
-        setSubmitting(true);
-        const { error: insertError } = await supabase.from('sections').insert({
-            warehouse_id: selectedWarehouse.id,
-            name: newName.trim(),
-            color: newColor,
-        });
-        setSubmitting(false);
-
-        if (insertError) {
-            alert(`خطأ: ${insertError.message}`);
-            return;
-        }
-
-        setAddVisible(false);
-        refresh();
-    };
-
-    const openEditModal = (item: (typeof sections)[number]) => {
-        setEditingSectionId(item.id);
-        setEditName(item.name);
-        setEditColor(item.color ?? COLOR_OPTIONS[0].value);
-        setEditVisible(true);
-    };
-
-    const handleSaveEdit = async () => {
-        if (!editName.trim() || !editingSectionId) {
-            alert('اسم مفقود: يرجى إدخال اسم القسم.');
-            return;
-        }
-
-        setSubmitting(true);
-        const { error: updateError } = await supabase
-            .from('sections')
-            .update({ name: editName.trim(), color: editColor })
-            .eq('id', editingSectionId);
-        setSubmitting(false);
-
-        if (updateError) {
-            alert(`خطأ: ${updateError.message}`);
-            return;
-        }
-
-        setEditVisible(false);
-        refresh();
-    };
-
-    const handleDeleteSection = async (item: (typeof sections)[number]) => {
-        const isConfirmed = window.confirm(
-            `حذف هذا القسم؟\nسيتم حذف "${item.name}" وجميع الطوابق و الادوية الموجودة بداخله نهائيًا.`
-        );
-
-        if (isConfirmed) {
-            const { error: deleteError } = await supabase.from('sections').delete().eq('id', item.id);
-            if (deleteError) {
-                alert(`خطأ: ${deleteError.message}`);
-            } else {
-                refresh();
-            }
-        }
-    };
-
+  if (loading) {
     return (
-        <div className="w-full h-screen bg-white p-4 font-sans" dir="rtl">
-            <div className=" w-full h-full flex flex-col justify-between  gap-4">
-                <div className="flex flex-col gap-4 mb-2">
-                    <div className="flex flex-row items-center justify-between mt-2 px-1">
-                        <h1 className="font-semibold text-2xl">الأقسام</h1>
-                        <div className='flex flex-row '>
-                            <button onClick={onRefresh} className="px-6 flex justify-center items-center rounded-xl cursor-pointer hover:bg-emerald-600 bg-emerald-500 text-sm text-white">
-                                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-                            </button>
-                            <button
-                                onClick={() => navigate(-1)}
-                                className="p-2 hover:bg-slate-200 rounded-full cursor-pointer transition-colors"
-                            >
-                                <ChevronRight size={28} color="#4338ca" className="rotate-180" />
-                            </button>
-                        </div>
-                    </div>
-                    <div className="flex flex-row gap-4">
-
-                        <div className="flex-1 flex flex-row bg-white rounded-xl border justify-between border-slate-400 py-4 px-6">
-                            <div className='bg-indigo-100 border border-indigo-200 rounded-lg p-3'>
-                                <Package size={40} color="#4338ca" />
-                            </div>
-                            <div >
-                                <div className="text-slate-700 text-base text-left">إجمالي أسماء الأدوية</div>
-                                <div className="text-2xl font-bold mt-2 text-left">{totalProducts}</div>
-                            </div>
-                        </div>
-                        <div className="flex-1 flex flex-row bg-white rounded-xl border border-slate-400 py-4 px-6 justify-between">
-                            <div className='bg-indigo-100 border border-indigo-200 rounded-lg p-3'>
-                                <Layers size={40} color="#4338ca" />
-                            </div>
-                            <div>
-                                <div className="text-slate-700 text-base text-left">الأقسام</div>
-                                <div className="text-2xl font-bold mt-2 text-left">{sections.length}</div>
-                            </div>
-                        </div>
-
-                    </div>
-                </div>
-
-                <div className="flex w-full flex-1 bg-indigo-50 rounded-lg p-4 flex-col gap-4 border border-slate-400 overflow-y-auto  custom-scroll ">
-                    {sections.map((item) => {
-                        const distinctProductCount = new Set(
-                            (item.floors ?? []).flatMap((floor) =>
-                                (floor.stock_batches ?? []).map((batch) => batch.products?.name)
-                            )
-                        ).size;
-
-                        return (
-                            <div
-                                key={item.id}
-                                onClick={() => navigate(`/sections/${item.id}`)}
-                                className={`rounded-xl  shadow-sm cursor-pointer ${item.color ?? 'bg-slate-100'}`}
-                            >
-                                <div className="flex flex-row items-center justify-between px-4 py-5  transition-colors">
-                                    <div className="w-[90%] flex flex-row justify-between items-center gap-2">
-                                        <div className="flex w-[50%] flex-col">
-                                            <span className="text-lg font-medium">{item.name}</span>
-                                            <span className="text-md text-slate-700">اضغط لمزيد من المعلومات</span>
-                                        </div>
-                                        <div className="flex w-[50%] justify-end h-full flex-row items-center">
-                                            <span className="flex-1 text-slate-800 text-left">{distinctProductCount} أدوية</span>
-                                        </div>
-                                    </div>
-                                    <div className="w-[10%] h-full flex flex-row justify-end items-center">
-                                        <ChevronRight size={26} color="#4338ca" className="rotate-180" />
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-row gap-2 px-4 pb-3 justify-end">
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            openEditModal(item);
-                                        }}
-                                        className="flex flex-row bg-white items-center gap-1 border border-indigo-500  hover:bg-indigo-100 rounded-lg px-4 py-3 cursor-pointer "
-                                    >
-                                        <Pencil size={14} color="#4338ca" />
-                                        <span className=" text-sm font-semibold">تعديل</span>
-                                    </button>
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleDeleteSection(item);
-                                        }}
-                                        className="flex flex-row items-center gap-1 border border-red-800 bg-white hover:bg-red-100   rounded-lg px-4 py-3 cursor-pointer transition-colors"
-                                    >
-                                        <Trash2 size={14} color="#dc2626" />
-                                        <span className="text-red-800 text-sm font-semibold">حذف</span>
-                                    </button>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-
-                <button
-                    onClick={openAddModal}
-                    className="w-full flex flex-col justify-center items-center bg-indigo-500 hover:bg-indigo-600 min-h-20 rounded-md mt-2 cursor-pointer transition-colors shadow-sm"
-                >
-                    <Plus size={36} color="#FFFFFF" />
-                </button>
-            </div>
-
-            {addVisible && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
-                    <div className="w-full max-w-2xl bg-white rounded-t-2xl p-5 flex flex-col gap-4 animate-in slide-in-from-bottom-full duration-200">
-                        <div className="flex flex-row items-center justify-between">
-                            <h2 className="text-xl font-bold">قسم جديد</h2>
-                            <button onClick={() => setAddVisible(false)} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                <X size={22} color="#64748b" />
-                            </button>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md">اسم القسم</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white">
-                                <input
-                                    className="flex-1 py-2 text-base bg-transparent outline-none"
-                                    value={newName}
-                                    onChange={(e) => setNewName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            handleAddSection();
-                                        }
-                                    }}
-                                    placeholder="..."
-                                    autoFocus
-                                />
-                                {newName.length > 0 && (
-                                    <button onClick={() => setNewName('')} className="p-1 cursor-pointer hover:bg-slate-100 rounded-full">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-2">
-                            <span className="text-slate-700 text-md"> اللون ( اختياري ) </span>
-                            <div className="flex flex-row flex-wrap gap-2">
-                                {COLOR_OPTIONS.map((c) => (
-                                    <button
-                                        key={c.value}
-                                        onClick={() => setNewColor(c.value)}
-                                        className={`w-14 h-14 items-center justify-center rounded-lg border-2 cursor-pointer transition-colors ${c.value} ${newColor === c.value ? 'border-indigo-600 shadow-sm' : 'border-transparent hover:border-slate-300'
-                                            }`}
-                                        type="button"
-                                        aria-label={`اختر اللون ${c.label}`}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={handleAddSection}
-                            disabled={submitting}
-                            className="bg-indigo-700 hover:bg-indigo-800 disabled:bg-indigo-400 rounded-xl py-3 flex items-center justify-center mt-2 cursor-pointer transition-colors shadow-sm"
-                        >
-                            <span className="text-white font-semibold">{submitting ? 'جارٍ الإضافة...' : 'إضافة قسم'}</span>
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {editVisible && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
-                    <div className="w-full max-w-2xl bg-white rounded-t-2xl p-5 flex flex-col gap-4 animate-in slide-in-from-bottom-full duration-200">
-                        <div className="flex flex-row items-center justify-between">
-                            <h2 className="text-xl font-bold">تعديل القسم</h2>
-                            <button onClick={() => setEditVisible(false)} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                <X size={22} color="#64748b" />
-                            </button>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md">اسم القسم</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white">
-                                <input
-                                    className="flex-1 py-2 text-base bg-transparent outline-none"
-                                    value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            handleSaveEdit();
-                                        }
-                                    }}
-                                    autoFocus
-                                />
-                                {editName.length > 0 && (
-                                    <button onClick={() => setEditName('')} className="p-1 cursor-pointer hover:bg-slate-100 rounded-full">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-2">
-                            <span className="text-slate-700 text-md">اللون ( اختياري ) </span>
-                            <div className="flex flex-row flex-wrap gap-2">
-                                {COLOR_OPTIONS.map((c) => (
-                                    <button
-                                        key={c.value}
-                                        onClick={() => setEditColor(c.value)}
-                                        className={`w-14 h-14 items-center justify-center rounded-lg border-2 cursor-pointer transition-colors ${c.value} ${editColor === c.value ? 'border-indigo-600 shadow-sm' : 'border-transparent hover:border-slate-300'
-                                            }`}
-                                        type="button"
-                                        aria-label={`اختر اللون ${c.label}`}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={handleSaveEdit}
-                            disabled={submitting}
-                            className="bg-indigo-700 hover:bg-indigo-800 disabled:bg-indigo-400 rounded-xl py-3 flex items-center justify-center mt-2 cursor-pointer transition-colors shadow-sm"
-                        >
-                            <span className="text-white font-semibold">{submitting ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}</span>
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
+      <AppShell title="الأقسام" breadcrumb="الأقسام" activeTab="sections" onRefresh={onRefresh}>
+        <StateView kind="loading" />
+      </AppShell>
     );
+  }
+
+  if (error) {
+    return (
+      <AppShell title="الأقسام" breadcrumb="الأقسام" activeTab="sections" onRefresh={onRefresh}>
+        <StateView kind="error" onRetry={onRefresh} />
+      </AppShell>
+    );
+  }
+
+  const sections = selectedWarehouse?.sections ?? [];
+  const totalProducts = countDistinctProductsInSections(sections);
+
+  const openAddModal = () => {
+    setNewName('');
+    setNewColor(COLOR_OPTIONS[0].value);
+    setAddError(null);
+    setAddVisible(true);
+    setTimeout(() => addInputRef.current?.focus(), 0);
+  };
+
+  const handleAddSection = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!newName.trim()) {
+      setAddError('يرجى إدخال اسم القسم.');
+      return;
+    }
+    if (!selectedWarehouse) return;
+
+    setAddError(null);
+    setSubmitting(true);
+    const { error: insertError } = await supabase.from('sections').insert({
+      warehouse_id: selectedWarehouse.id,
+      name: newName.trim(),
+      color: newColor,
+    });
+    setSubmitting(false);
+
+    if (insertError) {
+      setAddError(insertError.message);
+      return;
+    }
+
+    setAddVisible(false);
+    refresh();
+  };
+
+  const openEditModal = (item: Section) => {
+    setEditingSectionId(item.id);
+    setEditName(item.name);
+    setEditColor(item.color ?? COLOR_OPTIONS[0].value);
+    setEditError(null);
+    setEditVisible(true);
+    setTimeout(() => editInputRef.current?.focus(), 0);
+  };
+
+  const handleSaveEdit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!editName.trim() || !editingSectionId) {
+      setEditError('يرجى إدخال اسم القسم.');
+      return;
+    }
+
+    setEditError(null);
+    setSubmitting(true);
+    const { error: updateError } = await supabase
+      .from('sections')
+      .update({ name: editName.trim(), color: editColor })
+      .eq('id', editingSectionId);
+    setSubmitting(false);
+
+    if (updateError) {
+      setEditError(updateError.message);
+      return;
+    }
+
+    setEditVisible(false);
+    refresh();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    setSubmitting(true);
+    const { error: delError } = await supabase.from('sections').delete().eq('id', deleteTarget.id);
+    setSubmitting(false);
+
+    if (delError) {
+      setDeleteError(delError.message);
+      return;
+    }
+
+    setDeleteTarget(null);
+    refresh();
+  };
+
+  const deleteFloorCount = deleteTarget?.floors?.length ?? 0;
+  const deleteMedCount = deleteTarget ? countDistinctProductsInSection(deleteTarget) : 0;
+
+  return (
+    <AppShell
+      title="الأقسام"
+      breadcrumb="الأقسام"
+      activeTab="sections"
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+    >
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <StatCard
+          value={sections.length}
+          label="أقسام المستودع"
+          icon={<LayoutGrid size={22} />}
+        />
+        <StatCard
+          value={totalProducts}
+          label="إجمالي الأدوية"
+          icon={<Pill size={22} />}
+          variant="accent"
+        />
+      </div>
+
+      {sections.length === 0 ? (
+        <EmptyStateCard
+          icon={<LayoutGrid size={32} />}
+          title="لا توجد أقسام بعد"
+          actionLabel="إضافة قسم"
+          actionIcon={<Plus size={18} />}
+          onAction={openAddModal}
+        />
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-[22px] font-bold text-[#142c38]">أقسام المستودع</h2>
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="h-[48px] px-5 rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] text-white font-semibold text-[16px] flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <Plus size={18} />
+              <span>إضافة قسم</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {sections.map((item) => {
+              const distinctCount = countDistinctProductsInSection(item);
+              return (
+                <div
+                  key={item.id}
+                  style={{ backgroundColor: resolveSectionColor(item.color) }}
+                  className="rounded-[16px] p-5 min-h-[156px] flex flex-col justify-between gap-4 border border-[#dce5e9]/80 transition-all duration-150 hover:shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <LayoutGrid size={26} className="text-[#0f665f]" />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        aria-label="تعديل القسم"
+                        className="w-10 h-10 rounded-[8px] bg-white border border-[#788992] hover:bg-[#f4f7f8] flex items-center justify-center text-[#142c38] cursor-pointer transition-colors"
+                      >
+                        <Pencil size={17} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setDeleteTarget(item);
+                        }}
+                        aria-label="حذف القسم"
+                        className="w-10 h-10 rounded-[8px] bg-[#fceeef] border border-[#ce8a8f] hover:bg-[#fadadd] flex items-center justify-center text-[#9e2a2b] cursor-pointer transition-colors"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <Link
+                    to={`/sections/${item.id}`}
+                    className="flex items-center justify-between gap-3 group"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="text-[20px] font-bold text-[#142c38] group-hover:text-[#0f665f] transition-colors truncate">
+                        {item.name}
+                      </h3>
+                      <p className="text-[15px] text-[#41545f] mt-0.5">
+                        {formatMedicineCount(distinctCount)}
+                      </p>
+                    </div>
+                    <ChevronLeft
+                      size={20}
+                      className="text-[#41545f] group-hover:text-[#0f665f] shrink-0 transition-colors"
+                    />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Add Section Drawer */}
+      <SlideOverDrawer
+        open={addVisible}
+        title="إضافة قسم"
+        onClose={() => setAddVisible(false)}
+      >
+        <form onSubmit={handleAddSection} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[16px] font-medium text-[#142c38]">اسم القسم *</label>
+            <div
+              className={`flex items-center bg-white border rounded-[10px] px-3.5 h-[50px] ${
+                addError
+                  ? 'border-[#9e2a2b] ring-1 ring-[#9e2a2b]'
+                  : 'border-[#788992] focus-within:border-[#0f665f] focus-within:ring-1 focus-within:ring-[#0f665f]'
+              }`}
+            >
+              <input
+                ref={addInputRef}
+                className="flex-1 h-full text-[16px] text-[#142c38] placeholder:text-[#788992] bg-transparent outline-none text-right"
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  if (addError) setAddError(null);
+                }}
+                placeholder="أدخل اسم القسم"
+              />
+              {newName.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setNewName('')}
+                  className="p-1 text-[#41545f] hover:bg-[#f1f5f6] rounded-full cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            {addError && <p className="text-[14px] text-[#9e2a2b]">{addError}</p>}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="text-[16px] font-medium text-[#142c38]">لون القسم (اختياري)</label>
+            <div className="flex flex-wrap gap-2.5">
+              {COLOR_OPTIONS.map((c) => {
+                const selected = newColor === c.value;
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    title={c.label}
+                    onClick={() => setNewColor(c.value)}
+                    style={{ backgroundColor: resolveSectionColor(c.value) }}
+                    className={`w-[40px] h-[40px] rounded-full flex items-center justify-center border-2 cursor-pointer transition-all ${
+                      selected ? 'border-[#0f665f] scale-105' : 'border-[#dce5e9] hover:border-[#788992]'
+                    }`}
+                  >
+                    {selected && <Check size={17} className="text-[#0f665f]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="h-[50px] rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] disabled:opacity-60 text-white font-semibold text-[16px] cursor-pointer transition-colors mt-1"
+          >
+            {submitting ? 'جارٍ الإضافة...' : 'إضافة القسم'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+
+      {/* Edit Section Drawer */}
+      <SlideOverDrawer
+        open={editVisible}
+        title="تعديل القسم"
+        onClose={() => setEditVisible(false)}
+      >
+        <form onSubmit={handleSaveEdit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[16px] font-medium text-[#142c38]">اسم القسم *</label>
+            <div
+              className={`flex items-center bg-white border rounded-[10px] px-3.5 h-[50px] ${
+                editError
+                  ? 'border-[#9e2a2b] ring-1 ring-[#9e2a2b]'
+                  : 'border-[#788992] focus-within:border-[#0f665f] focus-within:ring-1 focus-within:ring-[#0f665f]'
+              }`}
+            >
+              <input
+                ref={editInputRef}
+                className="flex-1 h-full text-[16px] text-[#142c38] placeholder:text-[#788992] bg-transparent outline-none text-right"
+                value={editName}
+                onChange={(e) => {
+                  setEditName(e.target.value);
+                  if (editError) setEditError(null);
+                }}
+                placeholder="أدخل اسم القسم"
+              />
+              {editName.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setEditName('')}
+                  className="p-1 text-[#41545f] hover:bg-[#f1f5f6] rounded-full cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            {editError && <p className="text-[14px] text-[#9e2a2b]">{editError}</p>}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="text-[16px] font-medium text-[#142c38]">لون القسم (اختياري)</label>
+            <div className="flex flex-wrap gap-2.5">
+              {COLOR_OPTIONS.map((c) => {
+                const selected = editColor === c.value;
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    title={c.label}
+                    onClick={() => setEditColor(c.value)}
+                    style={{ backgroundColor: resolveSectionColor(c.value) }}
+                    className={`w-[40px] h-[40px] rounded-full flex items-center justify-center border-2 cursor-pointer transition-all ${
+                      selected ? 'border-[#0f665f] scale-105' : 'border-[#dce5e9] hover:border-[#788992]'
+                    }`}
+                  >
+                    {selected && <Check size={17} className="text-[#0f665f]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="h-[50px] rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] disabled:opacity-60 text-white font-semibold text-[16px] cursor-pointer transition-colors mt-1"
+          >
+            {submitting ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+
+      {/* Delete Section Confirmation */}
+      <ConfirmDeleteDrawer
+        open={Boolean(deleteTarget)}
+        title="حذف القسم؟"
+        message={
+          deleteError
+            ? deleteError
+            : `سيُحذف قسم "${deleteTarget?.name ?? ''}" (${deleteFloorCount} رفوف و ${deleteMedCount} أدوية) نهائياً.`
+        }
+        confirmLabel="حذف القسم ومحتوياته"
+        loading={submitting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </AppShell>
+  );
 }

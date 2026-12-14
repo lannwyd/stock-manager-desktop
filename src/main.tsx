@@ -1,3 +1,7 @@
+import '@fontsource/noto-sans-arabic/400.css';
+import '@fontsource/noto-sans-arabic/500.css';
+import '@fontsource/noto-sans-arabic/600.css';
+import '@fontsource/noto-sans-arabic/700.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
@@ -10,13 +14,13 @@ import Meds from './routes/Meds';
 import SectionDetail from './routes/SectionDetail';
 import FloorDetail from './routes/FloorDetail';
 import ProductDetail from './routes/ProductDetail';
-import Historyscreen from './routes/History';
+import HistoryScreen from './routes/History';
 
 const router = createBrowserRouter([
   { path: '/', element: <Home /> },
   { path: '/sections', element: <Sections /> },
   { path: '/meds', element: <Meds /> },
-  { path: '/sections/history', element: <Historyscreen /> },
+  { path: '/sections/history', element: <HistoryScreen /> },
   { path: '/sections/:sectionId', element: <SectionDetail /> },
   { path: '/sections/:sectionId/:floorId', element: <FloorDetail /> },
   { path: '/sections/:sectionId/:floorId/:productId', element: <ProductDetail /> },

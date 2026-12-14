@@ -1,141 +1,181 @@
-import { useHistory } from '../hooks/useHistory';
-import { supabase } from '../lib/supabase';
-import { useNavigate } from 'react-router-dom';
-import { Lottie } from 'lottie-react';
-import { RefreshCw, ChevronRight, Search, Trash2, X } from 'lucide-react';
+import { History, Search, SearchX, Trash2, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
-import chatbotAnimation from '../assets/animations/chatbot.json';
-import errorAnimation from '../assets/animations/Error.json';
+import { AppShell } from '../components/layout/AppShell';
+import { ConfirmDeleteDrawer } from '../components/shared/ConfirmDeleteDrawer';
+import { EmptyStateCard } from '../components/shared/EmptyStateCard';
+import { StateView } from '../components/shared/StateView';
+import { useHistory } from '../hooks/useHistory';
+import { formatMovementDate, getHistoryProductName } from '../lib/inventory';
+import { supabase } from '../lib/supabase';
 
 export default function HistoryScreen() {
-    const { historyItems, loading, error, refetch } = useHistory();
-    const [search, setSearch] = useState('');
-    const [refreshing, setRefreshing] = useState(false);
-    const navigate = useNavigate();
+  const { historyItems, loading, error, refetch } = useHistory();
+  const [search, setSearch] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
 
-    const onRefresh = useCallback(async () => {
-        setRefreshing(true);
-        await refetch();
-        setRefreshing(false);
-    }, [refetch]);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-    const getProductName = (item: (typeof historyItems)[number]) =>
-        item.product_name ?? item.stock_batches?.products?.name ?? 'دواء غير معروف';
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
+  }, [refetch]);
 
-    const filteredHistory = useMemo(() => {
-        if (!search.trim()) return historyItems;
-        const query = search.trim().toLowerCase();
-        return historyItems.filter((item) => getProductName(item).toLowerCase().includes(query));
-    }, [historyItems, search]);
-
-    const handleDeleteHistoryItem = async (item: (typeof historyItems)[number]) => {
-        const isConfirmed = window.confirm(
-            `حذف هذا السجل؟\nسيتم حذف سجل نقل "${getProductName(item)}" نهائيًا.`
-        );
-
-        if (isConfirmed) {
-            const { error: deleteError } = await supabase.from('stock_movements').delete().eq('id', item.id);
-            if (deleteError) {
-                alert(deleteError.message);
-            } else {
-                refetch();
-            }
-        }
-    };
-
-    if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={chatbotAnimation} loop={true} />
-                </div>
-                <p className="font-bold text-xl mt-4">يتم التحميل ...</p>
-            </div>
-        );
-    }
-
-    if (error) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={errorAnimation} loop={true} />
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className="w-full h-screen bg-white p-4 font-sans" dir="rtl">
-            <div className="w-full h-full flex flex-col gap-4">
-
-                <div className="flex flex-col gap-4 mb-2">
-                    <div className="flex flex-row items-center justify-between mt-2 px-1 ">
-                        <h1 className="font-semibold text-2xl">السجل</h1>
-                        <div className='flex flex-row '>
-                            <button onClick={onRefresh} className="px-6 flex justify-center items-center rounded-xl cursor-pointer hover:bg-emerald-600 bg-emerald-500 text-sm text-white">
-                                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-                            </button>
-                            <button
-                                onClick={() => navigate(-1)}
-                                className="p-2 hover:bg-slate-200 rounded-full cursor-pointer transition-colors"
-                            >
-                                <ChevronRight size={28} color="#4338ca" className="rotate-180" />
-                            </button>
-                        </div>
-
-
-                    </div>
-
-                    <div className="flex flex-row items-center bg-white w-full h-16 rounded-xl border border-slate-400 px-3">
-                        <Search size={20} color="#64748b" />
-                        <input
-                            className="flex-1 mr-2 h-full text-base text-slate-800 text-right bg-transparent outline-none"
-                            placeholder="ابحث في السجل..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            autoCorrect="off"
-                        />
-                        {search.length > 0 && (
-                            <button onClick={() => setSearch('')} className="p-1 cursor-pointer hover:bg-slate-100 rounded-full">
-                                <X size={24} color="#64748b" />
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                <div className="flex-1 flex flex-col gap-4 bg-indigo-50 rounded-lg p-4 border border-slate-400 overflow-y-auto  custom-scroll">
-                    {filteredHistory.length === 0 ? (
-                        <div className="flex items-center justify-center py-8">
-                            <span className="text-slate-400">لا توجد سجلات مطابقة</span>
-                        </div>
-                    ) : (
-                        filteredHistory.map((item) => (
-                            <div
-                                key={item.id}
-                                className="bg-white px-4 py-3 rounded-xl border border-slate-200 flex flex-row items-center justify-between"
-                            >
-                                <button
-                                    onClick={() => handleDeleteHistoryItem(item)}
-                                    className="p-2 cursor-pointer hover:bg-red-50 rounded-full transition-colors"
-                                >
-                                    <Trash2 size={20} color="#dc2626" />
-                                </button>
-                                <div className="flex-1">
-                                    <span className="text-lg font-medium text-right block">
-                                        {getProductName(item)}
-                                    </span>
-                                    <span className="text-slate-700 text-md text-right block">
-                                        {item.from_warehouse?.name ?? 'N/A'} ← {item.to_warehouse?.name ?? 'N/A'} · {item.quantity} دواء · {new Date(item.created_at).toLocaleDateString('ar')}
-                                    </span>
-                                    {item.note && (
-                                        <span className="text-slate-700 text-sm text-right block mt-1">{item.note}</span>
-                                    )}
-                                </div>
-                            </div>
-                        ))
-                    )}
-                </div>
-            </div>
-        </div>
+  const filteredHistory = useMemo(() => {
+    if (!search.trim()) return historyItems;
+    const query = search.trim().toLowerCase();
+    return historyItems.filter((item) =>
+      getHistoryProductName(item).toLowerCase().includes(query)
     );
+  }, [historyItems, search]);
+
+  if (loading) {
+    return (
+      <AppShell title="سجل التحويلات" breadcrumb="سجل التحويلات" activeTab="history" onRefresh={onRefresh}>
+        <StateView kind="loading" />
+      </AppShell>
+    );
+  }
+
+  if (error) {
+    return (
+      <AppShell title="سجل التحويلات" breadcrumb="سجل التحويلات" activeTab="history" onRefresh={onRefresh}>
+        <StateView kind="error" onRetry={onRefresh} />
+      </AppShell>
+    );
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    setSubmitting(true);
+    const { error: delError } = await supabase
+      .from('stock_movements')
+      .delete()
+      .eq('id', deleteTarget.id);
+    setSubmitting(false);
+
+    if (delError) {
+      setDeleteError(delError.message);
+      return;
+    }
+
+    setDeleteTarget(null);
+    refetch();
+  };
+
+  const isSearching = search.trim().length > 0;
+
+  return (
+    <AppShell
+      title="سجل التحويلات"
+      breadcrumb="سجل التحويلات"
+      activeTab="history"
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+    >
+      {/* Search + Count Pill */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="flex-1 flex items-center bg-white h-[50px] rounded-[12px] border border-[#788992] px-4 gap-3 focus-within:border-[#0f665f] focus-within:ring-1 focus-within:ring-[#0f665f]">
+          <Search size={20} className="text-[#41545f] shrink-0" />
+          <input
+            className="flex-1 h-full text-[16px] text-[#142c38] placeholder:text-[#788992] bg-transparent outline-none text-right"
+            placeholder="ابحث باسم الدواء..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            autoCorrect="off"
+          />
+          {search.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="p-1 rounded-full hover:bg-[#f1f5f6] text-[#41545f] cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+          )}
+        </div>
+
+        <div className="h-[50px] px-5 rounded-[12px] bg-[#e6f4f0] flex items-center justify-center text-[15px] font-semibold text-[#0f665f] shrink-0">
+          {historyItems.length} تحويلات
+        </div>
+      </div>
+
+      {historyItems.length > 0 && (
+        <div className="flex items-center justify-between">
+          <h2 className="text-[18px] font-bold text-[#142c38]">
+            جميع التحويلات ({filteredHistory.length})
+          </h2>
+        </div>
+      )}
+
+      {filteredHistory.length === 0 ? (
+        isSearching ? (
+          <EmptyStateCard
+            icon={<SearchX size={32} />}
+            title="لا توجد نتائج مطابقة"
+            actionLabel="مسح البحث"
+            onAction={() => setSearch('')}
+          />
+        ) : (
+          <EmptyStateCard icon={<History size={32} />} title="لا توجد تحويلات مسجّلة" />
+        )
+      ) : (
+        <div className="bg-white border border-[#dce5e9] rounded-[16px] divide-y divide-[#dce5e9] px-5">
+          {filteredHistory.map((item) => (
+            <div key={item.id} className="py-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0 flex-1">
+                <div className="w-[52px] h-[52px] rounded-[10px] bg-[#e6f4f0] flex flex-col items-center justify-center text-[#0f665f] shrink-0">
+                  <span className="text-[18px] leading-[22px] font-bold">{item.quantity}</span>
+                  <span className="text-[12px] leading-[15px]">وحدة</span>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <div className="text-[16.5px] font-bold text-[#142c38] truncate">
+                    {getHistoryProductName(item)}
+                  </div>
+                  <div className="text-[14.5px] text-[#41545f] mt-0.5 truncate">
+                    {item.from_warehouse?.name ?? 'N/A'} ← {item.to_warehouse?.name ?? 'N/A'} ·{' '}
+                    {formatMovementDate(item.created_at)}
+                  </div>
+                  {item.note && (
+                    <div className="text-[13.5px] text-[#41545f] mt-0.5">{item.note}</div>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setDeleteTarget(item);
+                }}
+                aria-label="حذف السجل"
+                className="w-10 h-10 rounded-[8px] bg-[#fceeef] border border-[#ce8a8f] hover:bg-[#fadadd] flex items-center justify-center text-[#9e2a2b] cursor-pointer transition-colors shrink-0"
+              >
+                <Trash2 size={17} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Delete History Confirmation */}
+      <ConfirmDeleteDrawer
+        open={Boolean(deleteTarget)}
+        title="حذف السجل؟"
+        message={
+          deleteError
+            ? deleteError
+            : `سيُحذف سجل نقل "${getHistoryProductName(deleteTarget)}" نهائياً.`
+        }
+        confirmLabel="حذف السجل"
+        loading={submitting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </AppShell>
+  );
 }

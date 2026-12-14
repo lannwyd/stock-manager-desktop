@@ -1,352 +1,382 @@
+import { Box, ChevronLeft, Layers, LayoutGrid, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AppShell } from '../components/layout/AppShell';
+import { ConfirmDeleteDrawer } from '../components/shared/ConfirmDeleteDrawer';
+import { EmptyStateCard } from '../components/shared/EmptyStateCard';
+import { SlideOverDrawer } from '../components/shared/SlideOverDrawer';
+import { StatCard } from '../components/shared/StatCard';
+import { StateView } from '../components/shared/StateView';
 import { useWarehouseContext } from '../context/warehouseContext';
+import { formatMedicineCount } from '../lib/inventory';
 import { supabase } from '../lib/supabase';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Lottie } from 'lottie-react';
-import { RefreshCw, ChevronRight, Layers, Package, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import chatbotAnimation from '../assets/animations/chatbot.json';
-import errorAnimation from '../assets/animations/Error.json';
+import type { Floor } from '../types/types';
 
 export default function SectionDetail() {
-    const { sectionId } = useParams<{ sectionId: string }>();
-    const { selectedWarehouse, loading, error, refresh } = useWarehouseContext();
-    const navigate = useNavigate();
+  const { sectionId } = useParams<{ sectionId: string }>();
+  const { selectedWarehouse, loading, error, refresh } = useWarehouseContext();
+  const navigate = useNavigate();
 
-    const [addVisible, setAddVisible] = useState(false);
-    const [newName, setNewName] = useState('');
-    const [submitting, setSubmitting] = useState(false);
+  const [addVisible, setAddVisible] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [addError, setAddError] = useState<string | null>(null);
 
-    const [editVisible, setEditVisible] = useState(false);
-    const [editingFloorId, setEditingFloorId] = useState<string | null>(null);
-    const [editName, setEditName] = useState('');
+  const [editVisible, setEditVisible] = useState(false);
+  const [editingFloorId, setEditingFloorId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
-    const [refreshing, setRefreshing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Floor | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-    const onRefresh = useCallback(async () => {
-        setRefreshing(true);
-        await refresh();
-        setRefreshing(false);
-    }, [refresh]);
+  const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-    if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={chatbotAnimation} loop={true} />
-                </div>
-                <p className="font-bold text-xl mt-4">يتم التحميل ...</p>
-            </div>
-        );
-    }
+  const addInputRef = useRef<HTMLInputElement>(null);
+  const editInputRef = useRef<HTMLInputElement>(null);
 
-    if (error) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={errorAnimation} loop={true} />
-                </div>
-            </div>
-        );
-    }
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await refresh();
+    setRefreshing(false);
+  }, [refresh]);
 
-    const section = selectedWarehouse?.sections.find((s) => s.id === sectionId);
-
-    if (!section) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <p className="font-bold text-xl">القسم غير موجود</p>
-            </div>
-        );
-    }
-
-    const floors = section.floors ?? [];
-
-    const totalItems = floors.reduce((fSum, floor) => {
-        return fSum + (floor.stock_batches ?? []).reduce((bSum, batch) => bSum + (batch.quantity ?? 0), 0);
-    }, 0);
-
-    const openAddModal = () => {
-        setNewName('');
-        setAddVisible(true);
-    };
-
-    const handleAddFloor = async () => {
-        if (!newName.trim()) {
-            alert('اسم مفقود: يرجى إدخال اسم الطابق.');
-            return;
-        }
-
-        setSubmitting(true);
-        const { error: insertError } = await supabase.from('floors').insert({
-            section_id: sectionId,
-            name: newName.trim(),
-        });
-        setSubmitting(false);
-
-        if (insertError) {
-            alert(`خطأ: ${insertError.message}`);
-            return;
-        }
-
-        setAddVisible(false);
-        refresh();
-    };
-
-    const openEditModal = (floor: (typeof floors)[number]) => {
-        setEditingFloorId(floor.id);
-        setEditName(floor.name);
-        setEditVisible(true);
-    };
-
-    const handleSaveEdit = async () => {
-        if (!editName.trim() || !editingFloorId) {
-            alert('اسم مفقود: يرجى إدخال اسم الطابق.');
-            return;
-        }
-
-        setSubmitting(true);
-        const { error: updateError } = await supabase
-            .from('floors')
-            .update({ name: editName.trim() })
-            .eq('id', editingFloorId);
-        setSubmitting(false);
-
-        if (updateError) {
-            alert(`خطأ: ${updateError.message}`);
-            return;
-        }
-
-        setEditVisible(false);
-        refresh();
-    };
-
-    const handleDeleteFloor = async (floor: (typeof floors)[number]) => {
-        const isConfirmed = window.confirm(
-            `حذف هذا الطابق؟\nسيتم حذف "${floor.name}" وجميع الادوية الموجودة فيه نهائيًا.`
-        );
-
-        if (isConfirmed) {
-            const { error: deleteError } = await supabase.from('floors').delete().eq('id', floor.id);
-            if (deleteError) {
-                alert(`خطأ: ${deleteError.message}`);
-            } else {
-                refresh();
-            }
-        }
-    };
-
+  if (loading) {
     return (
-        <div className="w-full h-screen bg-white p-4 font-sans" dir="rtl">
-            <div className="w-full h-full flex flex-col justify-between gap-4">
-                <div className="flex flex-col gap-4 mb-2">
-                    <div className="flex flex-row items-center justify-between mt-2 px-1">
-                        <h1 className="font-semibold text-2xl">{section.name}</h1>
-                        <div className='flex flex-row '>
-                            <button onClick={onRefresh} className="px-6 flex justify-center items-center rounded-xl cursor-pointer hover:bg-emerald-600 bg-emerald-500 text-sm text-white">
-                                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-                            </button>
-                            <button
-                                onClick={() => navigate(-1)}
-                                className="p-2 hover:bg-slate-200 rounded-full cursor-pointer transition-colors"
-                            >
-                                <ChevronRight size={28} color="#4338ca" className="rotate-180" />
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-row gap-4">
-                        <div className="flex-1 flex flex-row bg-white rounded-xl border border-slate-400 py-4 px-6 justify-between">
-                            <div className="bg-indigo-100 border border-indigo-200 rounded-lg p-3">
-                                <Package size={40} color="#4338ca" />
-                            </div>
-                            <div>
-                                <div className="text-slate-700 text-base text-left">إجمالي عدد الأدوية</div>
-                                <div className="text-2xl font-bold mt-2 text-left">{totalItems}</div>
-                            </div>
-                        </div>
-
-                        <div className="flex-1 flex flex-row bg-white rounded-xl border border-slate-400 py-4 px-6 justify-between">
-                            <div className="bg-indigo-100 border border-indigo-200 rounded-lg p-3">
-                                <Layers size={40} color="#4338ca" />
-                            </div>
-                            <div>
-                                <div className="text-slate-700 text-base text-left">الطوابق</div>
-                                <div className="text-2xl font-bold mt-2 text-left">{floors.length}</div>
-                            </div>
-                        </div>
-                    </div>
-                    <h2 className="font-semibold text-lg mt-2 px-1">قائمة الطوابق :</h2>
-
-                </div>
-
-                <div className="flex w-full bg-indigo-50 rounded-lg p-4 flex-col gap-4 border border-slate-400 overflow-y-auto  custom-scroll flex-1">
-                    {floors.map((item) => {
-                        const distinctProductCount = new Set(
-                            (item.stock_batches ?? []).map((batch) => batch.products?.name)
-                        ).size;
-
-                        return (
-                            <div
-                                key={item.id}
-                                onClick={() => navigate(`/sections/${sectionId}/${item.id}`)}
-                                className="rounded-xl bg-white border border-slate-200 shadow-sm cursor-pointer hover:border-indigo-300 transition-colors"
-                            >
-                                <div className="flex flex-row items-center justify-between px-4 py-5">
-                                    <div className="w-[90%] flex flex-row justify-between items-center gap-2">
-                                        <div className="flex w-[50%] flex-col">
-                                            <span className="text-lg font-medium">{item.name}</span>
-                                            <span className="text-md text-slate-700">اضغط لمزيد من المعلومات</span>
-                                        </div>
-                                        <div className="flex w-[50%] justify-end h-full flex-row items-center">
-                                            <span className="flex-1 text-slate-800 text-left">
-                                                {distinctProductCount} أدوية
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div className="w-[10%] h-full flex flex-row justify-end items-center">
-                                        <ChevronRight size={26} color="#4338ca" className="rotate-180" />
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-row gap-2 px-4 pb-3 justify-end">
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            openEditModal(item);
-                                        }}
-                                        className="flex flex-row items-center gap-1 border border-indigo-500 hover:bg-indigo-100 rounded-lg px-4 py-3 cursor-pointer transition-colors"
-                                    >
-                                        <Pencil size={14} color="#4338ca" />
-                                        <span className="text-sm font-semibold text-indigo-700">تعديل</span>
-                                    </button>
-                                    <button
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleDeleteFloor(item);
-                                        }}
-                                        className="flex flex-row items-center gap-1 border border-red-500 bg-white hover:bg-red-100 rounded-lg px-4 py-3 cursor-pointer transition-colors"
-                                    >
-                                        <Trash2 size={14} color="#dc2626" />
-                                        <span className="text-red-600 text-sm font-semibold">حذف</span>
-                                    </button>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-
-                <button
-                    onClick={openAddModal}
-                    className="w-full flex flex-col justify-center items-center bg-indigo-500 hover:bg-indigo-600 min-h-20 rounded-md mt-2 cursor-pointer transition-colors shadow-sm"
-                >
-                    <Plus size={36} color="#FFFFFF" />
-                </button>
-            </div>
-
-            {addVisible && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
-                    <div className="w-full max-w-2xl bg-white rounded-t-2xl p-5 flex flex-col gap-4 animate-in slide-in-from-bottom-full duration-200">
-                        <div className="flex flex-row items-center justify-between">
-                            <h2 className="text-xl font-bold">طابق جديد</h2>
-                            <button
-                                onClick={() => setAddVisible(false)}
-                                className="p-1 hover:bg-slate-100 rounded-full cursor-pointer"
-                            >
-                                <X size={22} color="#64748b" />
-                            </button>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md">اسم الطابق</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white">
-                                <input
-                                    className="flex-1 py-2 text-base bg-transparent outline-none"
-                                    value={newName}
-                                    onChange={(e) => setNewName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            handleAddFloor();
-                                        }
-                                    }}
-                                    placeholder="الطابق 4"
-                                    autoFocus
-                                />
-                                {newName.length > 0 && (
-                                    <button
-                                        onClick={() => setNewName('')}
-                                        className="p-1 cursor-pointer hover:bg-slate-100 rounded-full"
-                                    >
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={handleAddFloor}
-                            disabled={submitting}
-                            className="bg-indigo-700 hover:bg-indigo-800 disabled:bg-indigo-400 rounded-xl py-3 flex items-center justify-center mt-2 cursor-pointer transition-colors shadow-sm"
-                        >
-                            <span className="text-white font-semibold">
-                                {submitting ? 'جارٍ الإضافة...' : 'إضافة طابق'}
-                            </span>
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {editVisible && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
-                    <div className="w-full max-w-2xl bg-white rounded-t-2xl p-5 flex flex-col gap-4 animate-in slide-in-from-bottom-full duration-200">
-                        <div className="flex flex-row items-center justify-between">
-                            <h2 className="text-xl font-bold">تعديل الطابق</h2>
-                            <button
-                                onClick={() => setEditVisible(false)}
-                                className="p-1 hover:bg-slate-100 rounded-full cursor-pointer"
-                            >
-                                <X size={22} color="#64748b" />
-                            </button>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md">اسم الطابق</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 bg-white">
-                                <input
-                                    className="flex-1 py-2 text-base bg-transparent outline-none"
-                                    value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            handleSaveEdit();
-                                        }
-                                    }}
-                                    autoFocus
-                                />
-                                {editName.length > 0 && (
-                                    <button
-                                        onClick={() => setEditName('')}
-                                        className="p-1 cursor-pointer hover:bg-slate-100 rounded-full"
-                                    >
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={handleSaveEdit}
-                            disabled={submitting}
-                            className="bg-indigo-700 hover:bg-indigo-800 disabled:bg-indigo-400 rounded-xl py-3 flex items-center justify-center mt-2 cursor-pointer transition-colors shadow-sm"
-                        >
-                            <span className="text-white font-semibold">
-                                {submitting ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
-                            </span>
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
+      <AppShell title="تفاصيل القسم" breadcrumb="الأقسام" activeTab="sections" onRefresh={onRefresh}>
+        <StateView kind="loading" />
+      </AppShell>
     );
+  }
+
+  if (error) {
+    return (
+      <AppShell title="تفاصيل القسم" breadcrumb="الأقسام" activeTab="sections" onRefresh={onRefresh}>
+        <StateView kind="error" onRetry={onRefresh} />
+      </AppShell>
+    );
+  }
+
+  const section = selectedWarehouse?.sections.find((s) => s.id === sectionId);
+
+  if (!section) {
+    return (
+      <AppShell title="القسم غير موجود" breadcrumb="الأقسام" activeTab="sections" onRefresh={onRefresh}>
+        <EmptyStateCard
+          icon={<Layers size={32} />}
+          title="القسم غير موجود"
+          actionLabel="العودة للأقسام"
+          onAction={() => navigate('/sections')}
+        />
+      </AppShell>
+    );
+  }
+
+  const floors = section.floors ?? [];
+  const totalUnits = floors.reduce(
+    (sum, floor) =>
+      sum + (floor.stock_batches ?? []).reduce((bSum, batch) => bSum + (batch.quantity ?? 0), 0),
+    0
+  );
+
+  const openAddModal = () => {
+    setNewName('');
+    setAddError(null);
+    setAddVisible(true);
+    setTimeout(() => addInputRef.current?.focus(), 0);
+  };
+
+  const handleAddFloor = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!newName.trim()) {
+      setAddError('يرجى إدخال اسم الرف.');
+      return;
+    }
+
+    setAddError(null);
+    setSubmitting(true);
+    const { error: insertError } = await supabase.from('floors').insert({
+      section_id: sectionId,
+      name: newName.trim(),
+    });
+    setSubmitting(false);
+
+    if (insertError) {
+      setAddError(insertError.message);
+      return;
+    }
+
+    setAddVisible(false);
+    refresh();
+  };
+
+  const openEditModal = (floor: Floor) => {
+    setEditingFloorId(floor.id);
+    setEditName(floor.name);
+    setEditError(null);
+    setEditVisible(true);
+    setTimeout(() => editInputRef.current?.focus(), 0);
+  };
+
+  const handleSaveEdit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!editName.trim() || !editingFloorId) {
+      setEditError('يرجى إدخال اسم الرف.');
+      return;
+    }
+
+    setEditError(null);
+    setSubmitting(true);
+    const { error: updateError } = await supabase
+      .from('floors')
+      .update({ name: editName.trim() })
+      .eq('id', editingFloorId);
+    setSubmitting(false);
+
+    if (updateError) {
+      setEditError(updateError.message);
+      return;
+    }
+
+    setEditVisible(false);
+    refresh();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteError(null);
+    setSubmitting(true);
+    const { error: delError } = await supabase.from('floors').delete().eq('id', deleteTarget.id);
+    setSubmitting(false);
+
+    if (delError) {
+      setDeleteError(delError.message);
+      return;
+    }
+
+    setDeleteTarget(null);
+    refresh();
+  };
+
+  return (
+    <AppShell
+      title={section.name}
+      breadcrumb={section.name}
+      activeTab="sections"
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+    >
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <StatCard
+          value={floors.length}
+          label="عدد الرفوف"
+          icon={<LayoutGrid size={22} />}
+        />
+        <StatCard
+          value={totalUnits}
+          label="إجمالي الوحدات"
+          icon={<Box size={22} />}
+          variant="accent"
+        />
+      </div>
+
+      {floors.length === 0 ? (
+        <EmptyStateCard
+          icon={<Layers size={32} />}
+          title="لا توجد رفوف بعد"
+          actionLabel="إضافة رف"
+          actionIcon={<Plus size={18} />}
+          onAction={openAddModal}
+        />
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-[22px] font-bold text-[#142c38]">رفوف القسم</h2>
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="h-[48px] px-5 rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] text-white font-semibold text-[16px] flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <Plus size={18} />
+              <span>إضافة رف</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {floors.map((item) => {
+              const batches = item.stock_batches ?? [];
+              const distinctCount = new Set(batches.map((b) => b.products?.name).filter(Boolean)).size;
+              const floorUnits = batches.reduce((sum, b) => sum + (b.quantity ?? 0), 0);
+
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white border border-[#dce5e9] rounded-[16px] px-6 py-4 flex items-center justify-between gap-4 hover:border-[#788992] transition-all duration-150"
+                >
+                  <Link
+                    to={`/sections/${sectionId}/${item.id}`}
+                    className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 group"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="text-[19px] font-bold text-[#142c38] group-hover:text-[#0f665f] transition-colors truncate">
+                        {item.name}
+                      </h3>
+                      <p className="text-[14.5px] text-[#41545f] mt-0.5">
+                        {floorUnits > 0 ? `${floorUnits} وحدة متوفرة` : 'فارغ'}
+                      </p>
+                    </div>
+                    <span className="text-[16px] font-bold text-[#0f665f] shrink-0">
+                      {formatMedicineCount(distinctCount)}
+                    </span>
+                  </Link>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(item)}
+                      aria-label="تعديل الرف"
+                      className="w-10 h-10 rounded-[8px] bg-white border border-[#788992] hover:bg-[#f4f7f8] flex items-center justify-center text-[#142c38] cursor-pointer transition-colors"
+                    >
+                      <Pencil size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setDeleteTarget(item);
+                      }}
+                      aria-label="حذف الرف"
+                      className="w-10 h-10 rounded-[8px] bg-[#fceeef] border border-[#ce8a8f] hover:bg-[#fadadd] flex items-center justify-center text-[#9e2a2b] cursor-pointer transition-colors"
+                    >
+                      <Trash2 size={17} />
+                    </button>
+                    <Link
+                      to={`/sections/${sectionId}/${item.id}`}
+                      className="p-2 text-[#41545f] hover:text-[#0f665f]"
+                    >
+                      <ChevronLeft size={20} />
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Add Floor Drawer */}
+      <SlideOverDrawer
+        open={addVisible}
+        title="إضافة رف"
+        onClose={() => setAddVisible(false)}
+      >
+        <form onSubmit={handleAddFloor} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[16px] font-medium text-[#142c38]">اسم الرف *</label>
+            <div
+              className={`flex items-center bg-white border rounded-[10px] px-3.5 h-[50px] ${
+                addError
+                  ? 'border-[#9e2a2b] ring-1 ring-[#9e2a2b]'
+                  : 'border-[#788992] focus-within:border-[#0f665f] focus-within:ring-1 focus-within:ring-[#0f665f]'
+              }`}
+            >
+              <input
+                ref={addInputRef}
+                className="flex-1 h-full text-[16px] text-[#142c38] placeholder:text-[#788992] bg-transparent outline-none text-right"
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  if (addError) setAddError(null);
+                }}
+                placeholder="الرف الرابع"
+              />
+              {newName.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setNewName('')}
+                  className="p-1 text-[#41545f] hover:bg-[#f1f5f6] rounded-full cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            {addError && <p className="text-[14px] text-[#9e2a2b]">{addError}</p>}
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="h-[50px] rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] disabled:opacity-60 text-white font-semibold text-[16px] cursor-pointer transition-colors mt-1"
+          >
+            {submitting ? 'جارٍ الإضافة...' : 'إضافة الرف'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+
+      {/* Edit Floor Drawer */}
+      <SlideOverDrawer
+        open={editVisible}
+        title="تعديل الرف"
+        onClose={() => setEditVisible(false)}
+      >
+        <form onSubmit={handleSaveEdit} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[16px] font-medium text-[#142c38]">اسم الرف *</label>
+            <div
+              className={`flex items-center bg-white border rounded-[10px] px-3.5 h-[50px] ${
+                editError
+                  ? 'border-[#9e2a2b] ring-1 ring-[#9e2a2b]'
+                  : 'border-[#788992] focus-within:border-[#0f665f] focus-within:ring-1 focus-within:ring-[#0f665f]'
+              }`}
+            >
+              <input
+                ref={editInputRef}
+                className="flex-1 h-full text-[16px] text-[#142c38] placeholder:text-[#788992] bg-transparent outline-none text-right"
+                value={editName}
+                onChange={(e) => {
+                  setEditName(e.target.value);
+                  if (editError) setEditError(null);
+                }}
+                placeholder="أدخل اسم الرف"
+              />
+              {editName.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setEditName('')}
+                  className="p-1 text-[#41545f] hover:bg-[#f1f5f6] rounded-full cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+            {editError && <p className="text-[14px] text-[#9e2a2b]">{editError}</p>}
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="h-[50px] rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] disabled:opacity-60 text-white font-semibold text-[16px] cursor-pointer transition-colors mt-1"
+          >
+            {submitting ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+
+      {/* Delete Floor Confirmation */}
+      <ConfirmDeleteDrawer
+        open={Boolean(deleteTarget)}
+        title="حذف الرف؟"
+        message={
+          deleteError
+            ? deleteError
+            : `سيُحذف "${deleteTarget?.name ?? ''}" وجميع دفعاته نهائياً.`
+        }
+        confirmLabel="حذف الرف ومحتوياته"
+        loading={submitting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </AppShell>
+  );
 }

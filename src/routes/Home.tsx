@@ -1,189 +1,188 @@
+import { ChevronLeft, LayoutGrid, Pill } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Lottie } from 'lottie-react';
-import { RefreshCw, ChevronLeft, Dot, Layers, Package } from 'lucide-react';
+import { AppShell } from '../components/layout/AppShell';
+import { StatCard } from '../components/shared/StatCard';
+import { StateView } from '../components/shared/StateView';
 import { useWarehouseContext } from '../context/warehouseContext';
 import { useHistory } from '../hooks/useHistory';
-import DropdownComponent from '../components/shared/DropdownComponent';
-import chatbotAnim from '../assets/animations/chatbot.json';
-import errorAnim from '../assets/animations/Error.json';
+import {
+  countDistinctProductsInSection,
+  countDistinctProductsInSections,
+  formatMedicineCount,
+  formatMovementDate,
+  getHistoryProductName,
+} from '../lib/inventory';
+import { resolveSectionColor } from '../lib/sectionColors';
 
 export default function Home() {
-    const {
-        warehouses,
-        loading: warehousesLoading,
-        error: warehousesError,
-        setSelectedWarehouseId,
-        selectedWarehouse,
-        refresh,
-    } = useWarehouseContext();
-    const { historyItems, loading: historyLoading, error: historyError, refetch: refetchHistory } = useHistory();
-    const [refreshing, setRefreshing] = useState(false);
+  const {
+    loading: warehousesLoading,
+    error: warehousesError,
+    selectedWarehouse,
+    refresh,
+  } = useWarehouseContext();
+  const {
+    historyItems,
+    loading: historyLoading,
+    error: historyError,
+    refetch: refetchHistory,
+  } = useHistory();
 
-    const onRefresh = useCallback(async () => {
-        setRefreshing(true);
-        await Promise.all([refresh(), refetchHistory()]);
-        setRefreshing(false);
-    }, [refresh, refetchHistory]);
+  const [refreshing, setRefreshing] = useState(false);
 
-    const getProductName = (item: (typeof historyItems)[number]) =>
-        item.product_name ?? item.stock_batches?.products?.name ?? 'دواء غير معروف';
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refresh(), refetchHistory()]);
+    setRefreshing(false);
+  }, [refresh, refetchHistory]);
 
-    if (warehousesLoading || historyLoading) {
-        return (
-            <div className="flex-1 h-screen flex flex-col items-center justify-center bg-indigo-50">
-                <Lottie src={chatbotAnim} loop style={{ width: 200, height: 200 }} />
-                <span className="font-bold text-xl">يتم التحميل ...</span>
-            </div>
-        );
-    }
-
-    if (warehousesError || historyError) {
-        return (
-            <div className="flex-1 h-screen flex flex-col items-center justify-center bg-indigo-50">
-                <Lottie src={errorAnim} loop style={{ width: 200, height: 200 }} />
-            </div>
-        );
-    }
-
-    const dropdownOptions = warehouses.map((w) => ({ label: w.name, value: w.id }));
-    const sections = selectedWarehouse?.sections ?? [];
-
-    const totalProducts = new Set(
-        sections.flatMap((section: any) =>
-            (section.floors ?? []).flatMap((floor: any) =>
-                (floor.stock_batches ?? []).map((batch: any) => batch.products?.name)
-            )
-        )
-    ).size;
-
+  if (warehousesLoading || historyLoading) {
     return (
-        <div className=" w-full  h-screen flex flex-col p-4 gap-4 bg-white rounded-lg shadow shadow-black/10 border border-black/20 ">
-            <div className="flex flex-row gap-2">
-                <div className="flex-1">
-                    <DropdownComponent
-                        options={dropdownOptions}
-                        value={selectedWarehouse?.id}
-                        onChange={(value: string) => setSelectedWarehouseId(value)}
-                    />
-                </div>
-
-                <button onClick={onRefresh} className="px-6 flex justify-center items-center rounded-xl cursor-pointer hover:bg-emerald-600 bg-emerald-500 text-sm text-white">
-                    <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-                </button>
-                <Link to="/meds" className="bg-indigo-500 rounded-xl w-fit px-6 flex items-center cursor-pointer hover:bg-indigo-600 text-sm text-white">
-                    قائمة الأدوية
-                </Link>
-            </div>
-
-            <div className="flex flex-row gap-4">
-                <div className="flex-1 flex flex-row bg-white rounded-xl border justify-between border-slate-400 py-4 px-6">
-                    <div className='bg-indigo-100 border border-indigo-200 rounded-lg p-3'>
-                        <Package size={40} color="#4338ca" />
-                    </div>
-                    <div >
-                        <div className="text-slate-700 text-base text-left">إجمالي أسماء الأدوية</div>
-                        <div className="text-2xl font-bold mt-2 text-left">{totalProducts}</div>
-                    </div>
-                </div>
-                <div className="flex-1 flex flex-row bg-white rounded-xl border border-slate-400 py-4 px-6 justify-between">
-                    <div className='bg-indigo-100 border border-indigo-200 rounded-lg p-3'>
-                        <Layers size={40} color="#4338ca" />
-                    </div>
-                    <div>
-                        <div className="text-slate-700 text-base text-left">الأقسام</div>
-                        <div className="text-2xl font-bold mt-2 text-left">{sections.length}</div>
-                    </div>
-
-                </div>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-400 p-4 flex flex-col gap-3">
-                <div className="flex flex-row items-center justify-between">
-                    <span className="font-semibold text-lg">الأقسام</span>
-                    <Link to="/sections" className="flex flex-row items-center">
-                        <span className="text-indigo-700 font-medium ml-1">عرض الكل</span>
-                        <ChevronLeft size={16} color="#4338ca" />
-                    </Link>
-                </div>
-
-                <div className="flex flex-col gap-3">
-                    {sections.slice(0, 2).map((item: any) => {
-                        const distinctProductCount = new Set(
-                            (item.floors ?? []).flatMap((floor: any) =>
-                                (floor.stock_batches ?? []).map((batch: any) => batch.products?.name)
-                            )
-                        ).size;
-
-                        return (
-                            <Link key={item.id} to={`/sections/${item.id}`}>
-                                <div className={`flex flex-row items-center rounded-xl justify-between px-4 py-5 ${item.color ?? 'bg-slate-100'} hover:opacity-90 cursor-pointer`}>
-                                    <div className="flex-1 flex flex-row justify-between items-center gap-2">
-                                        <div className="flex  gap-2 flex-col">
-                                            <span className="text-lg font-medium text-right">{item.name}</span>
-                                            <span className="text-sm text-slate-700 text-right">اضغط لمزيد من المعلومات</span>
-                                        </div>
-
-                                    </div>
-                                    <div className='flex flex-row'>
-                                        <div className="flex flex-row  items-center">
-                                            <span className="flex-1 text-slate-600 text-right">{distinctProductCount} أدوية</span>
-                                        </div>
-                                        <div className=" h-full flex flex-row justify-end items-center">
-                                            <ChevronLeft size={26} color="#4338ca" />
-                                        </div>
-                                    </div>
-
-                                </div>
-                            </Link>
-                        );
-                    })}
-
-                    {sections.length > 2 ? (
-                        <div className="w-full flex flex-row items-center justify-center">
-                            <Dot size={15} />
-                            <Dot size={15} />
-                            <Dot size={15} />
-                        </div>
-                    ) : null}
-                </div>
-            </div>
-
-            <div className="flex flex-row items-center justify-between mt-2 px-1">
-                <span className="font-semibold text-lg">السجل</span>
-                <Link to="/sections/history" className="flex flex-row items-center">
-                    <span className="text-indigo-700 font-medium ml-1">عرض الكل</span>
-                    <ChevronLeft size={16} color="#4338ca" />
-                </Link>
-            </div>
-
-            <div className="flex flex-col gap-4">
-                {historyItems.length === 0 ? (
-                    <div className=" h-full flex flex-col items-center justify-center bg-white px-4 py-8 ">
-                        <span className="text-base font-medium text-slate-500">
-                            لا توجد عناصر في السجل
-                        </span>
-                    </div>
-                ) : (
-                    historyItems.slice(0, 3).map((item: any) => (
-                        <div key={item.id} className="flex flex-row justify-between bg-white px-4 py-3 rounded-xl border border-slate-200">
-                            <div>
-                                <span className="flex flex-col items-center text-base font-medium text-right">
-                                    {item.quantity} علب
-                                </span>
-                            </div>
-                            <div>
-                                <div className="text-base font-medium text-right">
-                                    {getProductName(item)}
-                                </div>
-                                <div className="text-sm text-slate-500 text-right">
-                                    {item.to_warehouse?.name ?? 'N/A'} ←  {item.from_warehouse?.name ?? 'N/A'} · {new Date(item.created_at).toLocaleDateString()}
-                                </div>
-                            </div>
-                        </div>
-                    ))
-                )}
-            </div>
-        </div>
+      <AppShell title="الرئيسية" breadcrumb="نظرة عامة" activeTab="home" onRefresh={onRefresh}>
+        <StateView kind="loading" />
+      </AppShell>
     );
+  }
+
+  if (warehousesError || historyError) {
+    return (
+      <AppShell title="الرئيسية" breadcrumb="نظرة عامة" activeTab="home" onRefresh={onRefresh}>
+        <StateView kind="error" onRetry={onRefresh} />
+      </AppShell>
+    );
+  }
+
+  const sections = selectedWarehouse?.sections ?? [];
+  const totalProducts = countDistinctProductsInSections(sections);
+  const recentTransfers = historyItems.slice(0, 3);
+
+  return (
+    <AppShell
+      title="الرئيسية"
+      breadcrumb="نظرة عامة"
+      activeTab="home"
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+    >
+      {/* KPI Row + Quick Action */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <StatCard
+          value={sections.length}
+          label="أقسام المستودع"
+          icon={<LayoutGrid size={22} />}
+        />
+        <StatCard
+          value={totalProducts}
+          label="إجمالي الأدوية"
+          icon={<Pill size={22} />}
+          variant="accent"
+        />
+      </div>
+
+      <Link
+        to="/meds"
+        className="h-[52px] px-6 rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] text-white font-semibold text-[16px] flex items-center justify-center gap-2 transition-all duration-150"
+      >
+        <Pill size={18} />
+        <span>قائمة الأدوية</span>
+      </Link>
+
+      {/* Dashboard Preview Panels */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+        {/* Sections Panel */}
+        <section className="md:col-span-5 bg-white border border-[#dce5e9] rounded-[16px] p-5 flex flex-col justify-between gap-4">
+          <div className="flex flex-col gap-3.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[20px] font-bold text-[#142c38]">الأقسام</h3>
+            </div>
+
+            {sections.length === 0 ? (
+              <div className="py-10 text-center text-[#41545f] text-[15px]">
+                لا توجد أقسام بعد
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                {sections.slice(0, 2).map((item) => {
+                  const distinctCount = countDistinctProductsInSection(item);
+                  return (
+                    <Link
+                      key={item.id}
+                      to={`/sections/${item.id}`}
+                      style={{ backgroundColor: resolveSectionColor(item.color) }}
+                      className="rounded-[12px] p-4 min-h-[88px] flex items-center justify-between gap-3 border border-[#dce5e9]/60 hover:opacity-90 transition-all duration-150"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <LayoutGrid size={22} className="text-[#0f665f] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-[17px] font-semibold text-[#142c38] truncate">
+                            {item.name}
+                          </div>
+                          <div className="text-[14.5px] text-[#41545f]">
+                            {formatMedicineCount(distinctCount)}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronLeft size={18} className="text-[#41545f] shrink-0" />
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <Link
+            to="/sections"
+            className="h-[48px] rounded-[10px] bg-white border border-[#788992] hover:border-[#0f665f] hover:bg-[#f4f7f8] text-[#0f665f] font-semibold text-[15.5px] flex items-center justify-center gap-2 transition-colors"
+          >
+            <LayoutGrid size={18} />
+            <span>إدارة الأقسام</span>
+          </Link>
+        </section>
+
+        {/* Recent Transfers Panel */}
+        <section className="md:col-span-7 bg-white border border-[#dce5e9] rounded-[16px] p-5 flex flex-col gap-3">
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-[20px] font-bold text-[#142c38]">آخر التحويلات</h3>
+            <Link
+              to="/sections/history"
+              className="text-[15px] font-semibold text-[#0f665f] hover:underline"
+            >
+              عرض الكل
+            </Link>
+          </div>
+
+          {recentTransfers.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center py-12 text-[#41545f] text-[15px]">
+              لا توجد تحويلات بعد
+            </div>
+          ) : (
+            <div className="flex flex-col divide-y divide-[#dce5e9]">
+              {recentTransfers.map((item) => (
+                <div
+                  key={item.id}
+                  className="py-3 first:pt-1 last:pb-1 flex items-center gap-4"
+                >
+                  <div className="w-[56px] h-[56px] rounded-[10px] bg-[#e6f4f0] flex flex-col items-center justify-center text-[#0f665f] shrink-0">
+                    <span className="text-[22px] leading-[26px] font-bold">{item.quantity}</span>
+                    <span className="text-[12px] leading-[16px]">وحدة</span>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[16.5px] font-semibold text-[#142c38] truncate">
+                      {getHistoryProductName(item)}
+                    </div>
+                    <div className="text-[14.5px] text-[#41545f] truncate mt-0.5">
+                      {item.from_warehouse?.name ?? 'N/A'} ← {item.to_warehouse?.name ?? 'N/A'} ·{' '}
+                      {formatMovementDate(item.created_at)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </AppShell>
+  );
 }

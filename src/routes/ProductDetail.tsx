@@ -1,559 +1,586 @@
+import { ArrowLeftRight, MapPin, Pencil, Pill, Trash2 } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { AppShell } from '../components/layout/AppShell';
+import { ConfirmDeleteDrawer } from '../components/shared/ConfirmDeleteDrawer';
+import { EmptyStateCard } from '../components/shared/EmptyStateCard';
+import { SlideOverDrawer } from '../components/shared/SlideOverDrawer';
+import { StateView } from '../components/shared/StateView';
 import { useWarehouseContext } from '../context/warehouseContext';
 import { useProduct } from '../hooks/useProduct';
+import { formatMonthYear } from '../lib/inventory';
 import { supabase } from '../lib/supabase';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Lottie } from 'lottie-react';
-import { RefreshCw, ArrowLeftRight, Calendar, ChevronRight, Hash, Layers, MapPin, Pencil, Trash2, X } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
-import chatbotAnimation from '../assets/animations/chatbot.json';
-import errorAnimation from '../assets/animations/Error.json';
 
 export default function ProductDetail() {
-    const navigate = useNavigate();
-    const { productId } = useParams<{ productId: string }>();
-    const { product: batch, loading, error, refetch } = useProduct(productId as string);
-    const { warehouses, selectedWarehouse, refresh } = useWarehouseContext();
+  const navigate = useNavigate();
+  const { productId } = useParams<{ productId: string }>();
+  const { product: batch, loading, error, refetch } = useProduct(productId ?? null);
+  const { warehouses, selectedWarehouse, refresh } = useWarehouseContext();
 
-    const [editVisible, setEditVisible] = useState(false);
-    const [transferVisible, setTransferVisible] = useState(false);
+  const [editVisible, setEditVisible] = useState(false);
+  const [transferVisible, setTransferVisible] = useState(false);
+  const [deleteVisible, setDeleteVisible] = useState(false);
 
-    const [editName, setEditName] = useState('');
-    const [editDci, setEditDci] = useState('');
-    const [editQuantity, setEditQuantity] = useState('');
-    const [editLot, setEditLot] = useState('');
-    const [editExpiryMonth, setEditExpiryMonth] = useState('');
-    const [editExpiryYear, setEditExpiryYear] = useState('');
-    const [transferQuantity, setTransferQuantity] = useState('');
-    const [transferNote, setTransferNote] = useState('');
-    const [transferTargetWarehouseId, setTransferTargetWarehouseId] = useState<string | null>(null);
-    const [submitting, setSubmitting] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editDci, setEditDci] = useState('');
+  const [editQuantity, setEditQuantity] = useState('');
+  const [editLot, setEditLot] = useState('');
+  const [editExpiryMonth, setEditExpiryMonth] = useState('');
+  const [editExpiryYear, setEditExpiryYear] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
-    const [refreshing, setRefreshing] = useState(false);
+  const [transferQuantity, setTransferQuantity] = useState('');
+  const [transferNote, setTransferNote] = useState('');
+  const [transferTargetWarehouseId, setTransferTargetWarehouseId] = useState<string | null>(null);
+  const [transferSubmitError, setTransferSubmitError] = useState<string | null>(null);
 
-    const editNameRef = useRef<HTMLInputElement>(null);
-    const editDciRef = useRef<HTMLInputElement>(null);
-    const editQuantityRef = useRef<HTMLInputElement>(null);
-    const editLotRef = useRef<HTMLInputElement>(null);
-    const editMonthRef = useRef<HTMLInputElement>(null);
-    const editYearRef = useRef<HTMLInputElement>(null);
-    const transferQuantityRef = useRef<HTMLInputElement>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-    const onRefresh = useCallback(async () => {
-        setRefreshing(true);
-        await Promise.all([refetch(), refresh()]);
-        setRefreshing(false);
-    }, [refetch, refresh]);
+  const editNameRef = useRef<HTMLInputElement>(null);
+  const editDciRef = useRef<HTMLInputElement>(null);
+  const editQuantityRef = useRef<HTMLInputElement>(null);
+  const editLotRef = useRef<HTMLInputElement>(null);
+  const editMonthRef = useRef<HTMLInputElement>(null);
+  const editYearRef = useRef<HTMLInputElement>(null);
+  const transferQuantityRef = useRef<HTMLInputElement>(null);
 
-    if (loading) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={chatbotAnimation} loop={true} />
-                </div>
-                <p className="font-bold text-xl mt-4">يتم التحميل ...</p>
-            </div>
-        );
-    }
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.all([refetch(), refresh()]);
+    setRefreshing(false);
+  }, [refetch, refresh]);
 
-    if (error) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <div className="w-50 h-50">
-                    <Lottie src={errorAnimation} loop={true} />
-                </div>
-            </div>
-        );
-    }
-
-    if (!batch) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-screen bg-indigo-50" dir="rtl">
-                <p className="font-bold text-xl">الدواء غير موجود</p>
-            </div>
-        );
-    }
-
-    function formatMonthYear(isoDate: string) {
-        const [year, month] = isoDate.split('-');
-        return `${month}/${year}`;
-    }
-
-    let location: { warehouseName: string; sectionName: string; floorName: string } | null = null;
-    for (const warehouse of warehouses) {
-        for (const section of warehouse.sections ?? []) {
-            for (const floor of section.floors ?? []) {
-                if ((floor.stock_batches ?? []).some((b) => b.id === batch.id)) {
-                    location = { warehouseName: warehouse.name, sectionName: section.name, floorName: floor.name };
-                }
-            }
-        }
-    }
-
-    const handleDelete = async () => {
-        const confirmed = window.confirm(
-            `حذف هذه الدفعة؟\nسيتم حذف ${batch.products?.name} (${batch.lot}) نهائيًا من المخزون.`
-        );
-
-        if (confirmed) {
-            const { error: deleteError } = await supabase.from('stock_batches').delete().eq('id', batch.id);
-            if (deleteError) {
-                alert(`خطأ: ${deleteError.message}`);
-            } else {
-                navigate(-1);
-            }
-        }
-    };
-
-    const openEditModal = () => {
-        setEditName(batch.products?.name ?? '');
-        setEditDci(batch.products?.dci ?? '');
-        setEditQuantity(String(batch.quantity));
-        setEditLot(batch.lot);
-        const [year, month] = batch.expiry_date.split('-');
-        setEditExpiryMonth(month);
-        setEditExpiryYear(year);
-        setEditVisible(true);
-        setTimeout(() => editNameRef.current?.focus(), 0);
-    };
-
-    const handleSaveEdit = async () => {
-        if (!editName.trim() || !editDci.trim()) {
-            alert('معلومات ناقصة: يرجى إدخال اسم الدواء والـ DCI.');
-            return;
-        }
-
-        const month = editExpiryMonth.padStart(2, '0');
-        const year = editExpiryYear;
-        if (!/^\d{2}$/.test(month) || !/^\d{4}$/.test(year)) {
-            alert('تاريخ غير صالح: يرجى إدخال شهر وسنة صحيحين.');
-            return;
-        }
-        const reconstructedExpiry = `${year}-${month}-01`;
-
-        setSubmitting(true);
-
-        if (batch.products?.id) {
-            const { error: productError } = await supabase
-                .from('products')
-                .update({ name: editName.trim(), dci: editDci.trim() })
-                .eq('id', batch.products.id);
-
-            if (productError) {
-                setSubmitting(false);
-                alert(`خطأ: ${productError.message}`);
-                return;
-            }
-        }
-
-        const { error: updateError } = await supabase
-            .from('stock_batches')
-            .update({
-                quantity: parseInt(editQuantity, 10) || 0,
-                lot: editLot,
-                expiry_date: reconstructedExpiry,
-            })
-            .eq('id', batch.id);
-
-        setSubmitting(false);
-
-        if (updateError) {
-            alert(`خطأ: ${updateError.message}`);
-            return;
-        }
-
-        setEditVisible(false);
-        refetch();
-        refresh();
-    };
-
-    const otherWarehouses = warehouses.filter((w) => w.id !== selectedWarehouse?.id);
-
-    const openTransferModal = () => {
-        setTransferQuantity(String(batch.quantity));
-        setTransferNote('');
-        setTransferTargetWarehouseId(otherWarehouses[0]?.id ?? null);
-        setTransferVisible(true);
-        setTimeout(() => transferQuantityRef.current?.focus(), 0);
-    };
-
-    const handleConfirmTransfer = async () => {
-        if (!transferTargetWarehouseId || !selectedWarehouse) return;
-
-        const qty = parseInt(transferQuantity, 10) || 0;
-        if (qty <= 0 || qty > batch.quantity) {
-            alert(`كمية غير صالحة: أدخل رقمًا بين 1 و ${batch.quantity}.`);
-            return;
-        }
-
-        setSubmitting(true);
-
-        const { error: movementError } = await supabase.from('stock_movements').insert({
-            batch_id: batch.id,
-            quantity: qty,
-            movement_type: 'transfer',
-            from_warehouse_id: selectedWarehouse.id,
-            to_warehouse_id: transferTargetWarehouseId,
-            note: transferNote.trim() || null,
-            product_name: batch.products?.name ?? null,
-            product_dci: batch.products?.dci ?? null,
-        });
-
-        if (movementError) {
-            setSubmitting(false);
-            alert(`خطأ: ${movementError.message}`);
-            return;
-        }
-
-        const remaining = batch.quantity - qty;
-        if (remaining <= 0) {
-            const { error: deleteError } = await supabase.from('stock_batches').delete().eq('id', batch.id);
-            if (deleteError) {
-                setSubmitting(false);
-                alert(`خطأ: ${deleteError.message}`);
-                return;
-            }
-        } else {
-            const { error: updateBatchError } = await supabase
-                .from('stock_batches')
-                .update({ quantity: remaining })
-                .eq('id', batch.id);
-            if (updateBatchError) {
-                setSubmitting(false);
-                alert(`خطأ: ${updateBatchError.message}`);
-                return;
-            }
-        }
-
-        await refresh();
-
-        setSubmitting(false);
-        setTransferVisible(false);
-        navigate(-1);
-    };
-
-    const handleEditEnter = (
-        e: React.KeyboardEvent<HTMLInputElement>,
-        next?: React.RefObject<HTMLInputElement | null>
-    ) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        if (next) {
-            next.current?.focus();
-        } else {
-            handleSaveEdit();
-        }
-    };
-
-    const handleTransferEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        handleConfirmTransfer();
-    };
-
+  if (loading) {
     return (
-        <div className="w-full min-h-screen bg-indigo-50 font-sans relative flex flex-col" dir="rtl">
-            <div className="flex-1 overflow-y-auto p-4 gap-4 flex flex-col pb-24">
-                <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col gap-4 shadow-sm">
-                    <div className="flex flex-row items-center justify-between mt-2 px-1">
-                        <h1 className="font-semibold text-2xl text-left">{batch.products?.name}</h1>
-                        <div className='flex flex-row '>
-                            <button onClick={onRefresh} className="px-6 flex justify-center items-center rounded-xl cursor-pointer hover:bg-emerald-600 bg-emerald-500 text-sm text-white">
-                                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-                            </button>
-                            <button
-                                onClick={() => navigate(-1)}
-                                className="p-2 hover:bg-slate-200 rounded-full cursor-pointer transition-colors"
-                            >
-                                <ChevronRight size={28} color="#4338ca" className="rotate-180" />
-                            </button>
-                        </div>
-                    </div>
-
-                    {location && (
-                        <div className="flex flex-row items-center justify-center gap-2 bg-indigo-50 rounded-lg px-3 py-2">
-                            <MapPin size={20} color="#4338ca" />
-                            <span className="flex-1 text-sm text-indigo-800 text-right">
-                                {location.warehouseName} · {location.sectionName} · {location.floorName}
-                            </span>
-                        </div>
-                    )}
-
-                    <div className="flex flex-row">
-                        <div className="flex-1 flex flex-col gap-3">
-                            <div className="flex flex-row items-center gap-3">
-                                <Layers size={18} color="#4338ca" />
-                                <div>
-                                    <div className="text-slate-800 text-xs text-right">DCI</div>
-                                    <div className="text-base text-slate-800 text-right">{batch.products?.dci}</div>
-                                </div>
-                            </div>
-
-                            <div className="flex flex-row items-center gap-3">
-                                <Hash size={18} color="#4338ca" />
-                                <div>
-                                    <div className="text-slate-800 text-xs text-right">LOT</div>
-                                    <div className="text-base text-slate-800 text-right">{batch.lot}</div>
-                                </div>
-                            </div>
-
-                            <div className="flex flex-row items-center gap-3">
-                                <Calendar size={18} color="#4338ca" />
-                                <div>
-                                    <div className="text-slate-800 text-sm text-right">تاريخ نهاية الصلاحية</div>
-                                    <div className="text-base text-slate-800 text-right">{formatMonthYear(batch.expiry_date)}</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="flex-col justify-center items-center flex-1 border-r border-slate-300 flex">
-                            <span className="w-[30%] text-slate-600 text-xl text-center mb-2">الكمية</span>
-                            <span className="text-5xl font-bold text-indigo-700 text-center">{batch.quantity}</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex flex-col gap-3">
-                    <button
-                        onClick={openEditModal}
-                        className="flex flex-row items-center justify-center gap-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl py-4 transition-colors cursor-pointer"
-                    >
-                        <Pencil size={18} color="#4338ca" />
-                        <span className="text-indigo-700 font-medium text-base">تعديل</span>
-                    </button>
-
-                    <button
-                        onClick={openTransferModal}
-                        className="flex flex-row items-center justify-center gap-2 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl py-4 transition-colors cursor-pointer"
-                    >
-                        <ArrowLeftRight size={18} color="#4338ca" />
-                        <span className="text-indigo-700 font-medium text-base">نقل</span>
-                    </button>
-
-                    <button
-                        onClick={handleDelete}
-                        className="flex flex-row items-center justify-center gap-2 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl py-4 transition-colors cursor-pointer"
-                    >
-                        <Trash2 size={18} color="#dc2626" />
-                        <span className="text-red-600 font-medium text-base">حذف</span>
-                    </button>
-                </div>
-            </div>
-
-            {editVisible && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
-                    <div className="w-full max-w-2xl bg-white rounded-t-2xl p-5 flex flex-col gap-4 animate-in slide-in-from-bottom-full duration-200 max-h-[90vh] overflow-y-auto">
-                        <div className="flex flex-row items-center justify-between">
-                            <h2 className="text-xl font-bold">تعديل الدواء</h2>
-                            <button
-                                onClick={() => setEditVisible(false)}
-                                className="p-1 hover:bg-slate-100 rounded-full cursor-pointer transition-colors"
-                            >
-                                <X size={22} color="#64748b" />
-                            </button>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md text-right">اسم الدواء</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1">
-                                <input
-                                    ref={editNameRef}
-                                    className="flex-1 py-2 text-base text-right bg-transparent outline-none"
-                                    value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
-                                    onKeyDown={(e) => handleEditEnter(e, editDciRef)}
-                                />
-                                {editName.length > 0 && (
-                                    <button onClick={() => setEditName('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md text-right">DCI</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1">
-                                <input
-                                    ref={editDciRef}
-                                    className="flex-1 py-2 text-base text-right bg-transparent outline-none"
-                                    value={editDci}
-                                    onChange={(e) => setEditDci(e.target.value)}
-                                    onKeyDown={(e) => handleEditEnter(e, editQuantityRef)}
-                                />
-                                {editDci.length > 0 && (
-                                    <button onClick={() => setEditDci('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md text-right">الكمية</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1">
-                                <input
-                                    ref={editQuantityRef}
-                                    type="number"
-                                    className="flex-1 py-2 text-base text-right bg-transparent outline-none"
-                                    value={editQuantity}
-                                    onChange={(e) => setEditQuantity(e.target.value)}
-                                    onKeyDown={(e) => handleEditEnter(e, editLotRef)}
-                                />
-                                {editQuantity.length > 0 && (
-                                    <button onClick={() => setEditQuantity('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md text-right">LOT</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1">
-                                <input
-                                    ref={editLotRef}
-                                    className="flex-1 py-2 text-base text-right bg-transparent outline-none"
-                                    value={editLot}
-                                    onChange={(e) => setEditLot(e.target.value)}
-                                    onKeyDown={(e) => handleEditEnter(e, editMonthRef)}
-                                />
-                                {editLot.length > 0 && (
-                                    <button onClick={() => setEditLot('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md text-right">تاريخ نهاية الصلاحية (شهر/سنة)</label>
-                            <div className="flex flex-row gap-2">
-                                <div className="flex-1 flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1">
-                                    <input
-                                        ref={editMonthRef}
-                                        type="number"
-                                        className="flex-1 py-2 text-base text-center bg-transparent outline-none"
-                                        maxLength={2}
-                                        placeholder="شهر"
-                                        value={editExpiryMonth}
-                                        onChange={(e) => setEditExpiryMonth(e.target.value)}
-                                        onKeyDown={(e) => handleEditEnter(e, editYearRef)}
-                                    />
-                                    {editExpiryMonth.length > 0 && (
-                                        <button onClick={() => setEditExpiryMonth('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                            <X size={18} color="#64748b" />
-                                        </button>
-                                    )}
-                                </div>
-                                <div className="flex-1 flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1">
-                                    <input
-                                        ref={editYearRef}
-                                        type="number"
-                                        className="flex-1 py-2 text-base text-center bg-transparent outline-none"
-                                        maxLength={4}
-                                        placeholder="سنة"
-                                        value={editExpiryYear}
-                                        onChange={(e) => setEditExpiryYear(e.target.value)}
-                                        onKeyDown={(e) => handleEditEnter(e)}
-                                    />
-                                    {editExpiryYear.length > 0 && (
-                                        <button onClick={() => setEditExpiryYear('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                            <X size={18} color="#64748b" />
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={handleSaveEdit}
-                            disabled={submitting}
-                            className="bg-indigo-700 hover:bg-indigo-800 disabled:bg-indigo-400 rounded-xl py-3 flex items-center justify-center mt-2 cursor-pointer transition-colors shadow-sm"
-                        >
-                            <span className="text-white font-semibold">{submitting ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}</span>
-                        </button>
-                    </div>
-                </div>
-            )}
-
-            {transferVisible && (
-                <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40">
-                    <div className="w-full max-w-2xl bg-white rounded-t-2xl p-5 flex flex-col gap-4 animate-in slide-in-from-bottom-full duration-200 max-h-[90vh] overflow-y-auto">
-                        <div className="flex flex-row items-center justify-between">
-                            <h2 className="text-xl font-bold">نقل الدفعة</h2>
-                            <button
-                                onClick={() => setTransferVisible(false)}
-                                className="p-1 hover:bg-slate-100 rounded-full cursor-pointer transition-colors"
-                            >
-                                <X size={22} color="#64748b" />
-                            </button>
-                        </div>
-
-                        <span className="text-slate-700 text-md text-right">
-                            المتاح: {batch.quantity} وحدة
-                        </span>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md text-right">الكمية المراد نقلها</label>
-                            <div className="flex flex-row items-center border border-slate-300 rounded-lg px-3 focus-within:border-indigo-500 focus-within:ring-1">
-                                <input
-                                    ref={transferQuantityRef}
-                                    type="number"
-                                    className="flex-1 py-2 text-base text-right bg-transparent outline-none"
-                                    value={transferQuantity}
-                                    onChange={(e) => setTransferQuantity(e.target.value)}
-                                    onKeyDown={handleTransferEnter}
-                                />
-                                {transferQuantity.length > 0 && (
-                                    <button onClick={() => setTransferQuantity('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-2">
-                            <label className="text-slate-700 text-md text-right">المستودع الوجهة</label>
-                            {otherWarehouses.map((w) => (
-                                <button
-                                    key={w.id}
-                                    onClick={() => setTransferTargetWarehouseId(w.id)}
-                                    className={`flex flex-row items-center justify-between border rounded-lg px-3 py-3 cursor-pointer transition-colors ${transferTargetWarehouseId === w.id
-                                        ? 'border-indigo-600 bg-indigo-50'
-                                        : 'border-slate-300 hover:bg-slate-50'
-                                        }`}
-                                >
-                                    <span className="text-base text-right w-full">{w.name}</span>
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                            <label className="text-slate-700 text-md text-right">ملاحظة (اختياري)</label>
-                            <div className="flex flex-row items-start border border-slate-300 rounded-lg px-3 py-2 focus-within:border-indigo-500 focus-within:ring-1">
-                                <textarea
-                                    className="flex-1 text-base text-right bg-transparent outline-none resize-none min-h-15"
-                                    value={transferNote}
-                                    onChange={(e) => setTransferNote(e.target.value)}
-                                />
-                                {transferNote.length > 0 && (
-                                    <button onClick={() => setTransferNote('')} className="p-1 hover:bg-slate-100 rounded-full cursor-pointer mt-0.5">
-                                        <X size={18} color="#64748b" />
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        <button
-                            onClick={handleConfirmTransfer}
-                            disabled={submitting || !transferTargetWarehouseId}
-                            className="bg-indigo-700 hover:bg-indigo-800 disabled:bg-indigo-400 rounded-xl py-3 flex items-center justify-center mt-2 cursor-pointer transition-colors shadow-sm"
-                        >
-                            <span className="text-white font-semibold">{submitting ? 'جارٍ النقل...' : 'تأكيد النقل'}</span>
-                        </button>
-                    </div>
-                </div>
-            )}
-        </div>
+      <AppShell title="تفاصيل الدواء" breadcrumb="تفاصيل الدواء" activeTab="meds" onRefresh={onRefresh}>
+        <StateView kind="loading" />
+      </AppShell>
     );
+  }
+
+  if (error) {
+    return (
+      <AppShell title="تفاصيل الدواء" breadcrumb="تفاصيل الدواء" activeTab="meds" onRefresh={onRefresh}>
+        <StateView kind="error" onRetry={onRefresh} />
+      </AppShell>
+    );
+  }
+
+  if (!batch) {
+    return (
+      <AppShell title="الدواء غير موجود" breadcrumb="تفاصيل الدواء" activeTab="meds" onRefresh={onRefresh}>
+        <EmptyStateCard
+          icon={<Pill size={32} />}
+          title="الدواء غير موجود"
+          actionLabel="العودة لقائمة الأدوية"
+          onAction={() => navigate('/meds')}
+        />
+      </AppShell>
+    );
+  }
+
+  let location: { warehouseName: string; sectionName: string; floorName: string } | null = null;
+  for (const warehouse of warehouses) {
+    for (const section of warehouse.sections ?? []) {
+      for (const floor of section.floors ?? []) {
+        if ((floor.stock_batches ?? []).some((b) => b.id === batch.id)) {
+          location = {
+            warehouseName: warehouse.name,
+            sectionName: section.name,
+            floorName: floor.name,
+          };
+        }
+      }
+    }
+  }
+
+  const otherWarehouses = warehouses.filter((w) => w.id !== selectedWarehouse?.id);
+
+  const parsedTransferQty = parseInt(transferQuantity, 10);
+  const isTransferQtyEmpty = transferQuantity.trim() === '';
+  const isTransferQtyValid =
+    !isTransferQtyEmpty &&
+    !Number.isNaN(parsedTransferQty) &&
+    parsedTransferQty > 0 &&
+    parsedTransferQty <= batch.quantity;
+
+  const transferQtyError = !isTransferQtyEmpty
+    ? Number.isNaN(parsedTransferQty) || parsedTransferQty <= 0
+      ? 'أدخل كمية أكبر من 0.'
+      : parsedTransferQty > batch.quantity
+        ? `الكمية تتجاوز المتاح (${batch.quantity}).`
+        : null
+    : null;
+
+  const remainingAfterTransfer = isTransferQtyValid ? batch.quantity - parsedTransferQty : null;
+
+  const openEditModal = () => {
+    setEditName(batch.products?.name ?? '');
+    setEditDci(batch.products?.dci ?? '');
+    setEditQuantity(String(batch.quantity));
+    setEditLot(batch.lot);
+    const [year, month] = (batch.expiry_date ?? '').split('-');
+    setEditExpiryMonth(month ?? '');
+    setEditExpiryYear(year ?? '');
+    setEditError(null);
+    setEditVisible(true);
+    setTimeout(() => editNameRef.current?.focus(), 0);
+  };
+
+  const handleSaveEdit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!editName.trim() || !editDci.trim() || !editLot.trim()) {
+      setEditError('يرجى إدخال اسم الدواء، المادة الفعالة (DCI)، ورقم التشغيلة (LOT).');
+      return;
+    }
+
+    const month = editExpiryMonth.trim().padStart(2, '0');
+    const year = editExpiryYear.trim();
+    const monthNum = parseInt(month, 10);
+    if (!/^\d{2}$/.test(month) || monthNum < 1 || monthNum > 12 || !/^\d{4}$/.test(year)) {
+      setEditError('يرجى إدخال شهر (01–12) وسنة (4 أرقام) صحيحين.');
+      return;
+    }
+    const reconstructedExpiry = `${year}-${month}-01`;
+
+    const qty = parseInt(editQuantity, 10);
+    if (Number.isNaN(qty) || qty < 0) {
+      setEditError('أدخل كمية صحيحة.');
+      return;
+    }
+
+    setEditError(null);
+    setSubmitting(true);
+
+    if (batch.products?.id) {
+      const { error: productError } = await supabase
+        .from('products')
+        .update({ name: editName.trim(), dci: editDci.trim() })
+        .eq('id', batch.products.id);
+
+      if (productError) {
+        setSubmitting(false);
+        setEditError(productError.message);
+        return;
+      }
+    }
+
+    const { error: updateError } = await supabase
+      .from('stock_batches')
+      .update({
+        quantity: qty,
+        lot: editLot.trim(),
+        expiry_date: reconstructedExpiry,
+      })
+      .eq('id', batch.id);
+
+    setSubmitting(false);
+
+    if (updateError) {
+      setEditError(updateError.message);
+      return;
+    }
+
+    setEditVisible(false);
+    refetch();
+    refresh();
+  };
+
+  const openTransferModal = () => {
+    setTransferQuantity(String(batch.quantity));
+    setTransferNote('');
+    setTransferTargetWarehouseId(otherWarehouses[0]?.id ?? null);
+    setTransferSubmitError(null);
+    setTransferVisible(true);
+    setTimeout(() => transferQuantityRef.current?.focus(), 0);
+  };
+
+  const handleConfirmTransfer = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!transferTargetWarehouseId || !selectedWarehouse || !isTransferQtyValid) return;
+
+    setTransferSubmitError(null);
+    setSubmitting(true);
+
+    const { error: movementError } = await supabase.from('stock_movements').insert({
+      batch_id: batch.id,
+      quantity: parsedTransferQty,
+      movement_type: 'transfer',
+      from_warehouse_id: selectedWarehouse.id,
+      to_warehouse_id: transferTargetWarehouseId,
+      note: transferNote.trim() || null,
+      product_name: batch.products?.name ?? null,
+      product_dci: batch.products?.dci ?? null,
+    });
+
+    if (movementError) {
+      setSubmitting(false);
+      setTransferSubmitError(movementError.message);
+      return;
+    }
+
+    const remaining = batch.quantity - parsedTransferQty;
+    if (remaining <= 0) {
+      const { error: delError } = await supabase.from('stock_batches').delete().eq('id', batch.id);
+      if (delError) {
+        setSubmitting(false);
+        setTransferSubmitError(delError.message);
+        return;
+      }
+    } else {
+      const { error: updateBatchError } = await supabase
+        .from('stock_batches')
+        .update({ quantity: remaining })
+        .eq('id', batch.id);
+      if (updateBatchError) {
+        setSubmitting(false);
+        setTransferSubmitError(updateBatchError.message);
+        return;
+      }
+    }
+
+    await refresh();
+    setSubmitting(false);
+    setTransferVisible(false);
+    navigate(-1);
+  };
+
+  const handleConfirmDelete = async () => {
+    setDeleteError(null);
+    setSubmitting(true);
+    const { error: delError } = await supabase.from('stock_batches').delete().eq('id', batch.id);
+    setSubmitting(false);
+
+    if (delError) {
+      setDeleteError(delError.message);
+      return;
+    }
+
+    await refresh();
+    setDeleteVisible(false);
+    navigate(-1);
+  };
+
+  const handleEnterNext = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    next?: React.RefObject<HTMLInputElement | null>
+  ) => {
+    if (e.key !== 'Enter') return;
+    if (next) {
+      e.preventDefault();
+      next.current?.focus();
+    }
+  };
+
+  return (
+    <AppShell
+      title={batch.products?.name ?? 'تفاصيل الدواء'}
+      breadcrumb="تفاصيل الدواء"
+      activeTab="meds"
+      onRefresh={onRefresh}
+      refreshing={refreshing}
+    >
+      {/* Location + Expiry Pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {location && (
+          <div className="bg-white border border-[#dce5e9] rounded-[12px] px-4 py-2.5 flex items-center gap-2 text-[#0f665f]">
+            <MapPin size={18} className="shrink-0" />
+            <span className="text-[15px] font-medium">
+              {location.warehouseName} · {location.sectionName} · {location.floorName}
+            </span>
+          </div>
+        )}
+
+        <span className="px-4 py-2 rounded-full bg-[#e6f4f0] text-[#0f665f] font-semibold text-[14.5px]">
+          الصلاحية {formatMonthYear(batch.expiry_date)}
+        </span>
+      </div>
+
+      {/* Split Details Card */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div className="md:col-span-7 bg-white border border-[#dce5e9] rounded-[16px] p-6 flex flex-col justify-between gap-4">
+          <div>
+            <div className="text-[13.5px] text-[#41545f]">DCI</div>
+            <div className="text-[19px] font-bold text-[#142c38] mt-0.5">
+              {batch.products?.dci}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[13.5px] text-[#41545f]">LOT</div>
+            <div className="text-[19px] font-bold text-[#142c38] mt-0.5">{batch.lot}</div>
+          </div>
+
+          <div>
+            <div className="text-[13.5px] text-[#41545f]">تاريخ الصلاحية</div>
+            <div className="text-[19px] font-bold text-[#142c38] mt-0.5">
+              {formatMonthYear(batch.expiry_date)}
+            </div>
+          </div>
+        </div>
+
+        <div className="md:col-span-5 bg-[#e6f4f0] rounded-[16px] p-6 flex flex-col items-center justify-center text-center gap-1 min-h-[200px]">
+          <Pill size={24} className="text-[#0f665f]" />
+          <div className="text-[48px] leading-[58px] font-bold text-[#0f665f] mt-1">
+            {batch.quantity}
+          </div>
+          <div className="text-[17px] font-semibold text-[#0f665f]">وحدة متوفرة</div>
+        </div>
+      </div>
+
+      {/* Stacked Action Buttons */}
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          onClick={openEditModal}
+          className="h-[50px] rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] text-white font-semibold text-[16px] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+        >
+          <Pencil size={18} />
+          <span>تعديل</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={openTransferModal}
+          disabled={otherWarehouses.length === 0}
+          className="h-[50px] rounded-[10px] bg-white border border-[#788992] hover:border-[#0f665f] hover:bg-[#f4f7f8] disabled:opacity-50 text-[#0f665f] font-semibold text-[16px] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+        >
+          <ArrowLeftRight size={18} />
+          <span>نقل إلى مستودع آخر</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDeleteError(null);
+            setDeleteVisible(true);
+          }}
+          className="h-[50px] rounded-[10px] bg-[#f8cdd2] hover:bg-[#f3b5bd] border border-[#e3939d] text-[#841f27] font-semibold text-[16px] flex items-center justify-center gap-2 cursor-pointer transition-colors"
+        >
+          <Trash2 size={18} />
+          <span>حذف الدفعة</span>
+        </button>
+      </div>
+
+      {/* Edit Medicine Drawer */}
+      <SlideOverDrawer
+        open={editVisible}
+        title="تعديل بيانات الدواء"
+        onClose={() => setEditVisible(false)}
+      >
+        <form onSubmit={handleSaveEdit} className="flex flex-col gap-3.5">
+          <div className="flex flex-col gap-1">
+            <label className="text-[15px] font-medium text-[#142c38]">اسم الدواء *</label>
+            <input
+              ref={editNameRef}
+              className="h-[48px] bg-white border border-[#788992] rounded-[9px] px-3.5 text-[16px] text-[#142c38] focus:border-[#0f665f] focus:outline-none text-right"
+              value={editName}
+              onChange={(e) => {
+                setEditName(e.target.value);
+                if (editError) setEditError(null);
+              }}
+              onKeyDown={(e) => handleEnterNext(e, editDciRef)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[15px] font-medium text-[#142c38]">المادة الفعالة (DCI) *</label>
+            <input
+              ref={editDciRef}
+              className="h-[48px] bg-white border border-[#788992] rounded-[9px] px-3.5 text-[16px] text-[#142c38] focus:border-[#0f665f] focus:outline-none text-right"
+              value={editDci}
+              onChange={(e) => {
+                setEditDci(e.target.value);
+                if (editError) setEditError(null);
+              }}
+              onKeyDown={(e) => handleEnterNext(e, editQuantityRef)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[15px] font-medium text-[#142c38]">الكمية *</label>
+            <input
+              ref={editQuantityRef}
+              type="number"
+              className="h-[48px] bg-white border border-[#788992] rounded-[9px] px-3.5 text-[16px] text-[#142c38] focus:border-[#0f665f] focus:outline-none text-right"
+              value={editQuantity}
+              onChange={(e) => {
+                setEditQuantity(e.target.value);
+                if (editError) setEditError(null);
+              }}
+              onKeyDown={(e) => handleEnterNext(e, editLotRef)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[15px] font-medium text-[#142c38]">رقم التشغيلة (LOT) *</label>
+            <input
+              ref={editLotRef}
+              className="h-[48px] bg-white border border-[#788992] rounded-[9px] px-3.5 text-[16px] text-[#142c38] focus:border-[#0f665f] focus:outline-none text-right"
+              value={editLot}
+              onChange={(e) => {
+                setEditLot(e.target.value);
+                if (editError) setEditError(null);
+              }}
+              onKeyDown={(e) => handleEnterNext(e, editMonthRef)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[15px] font-medium text-[#142c38]">تاريخ الصلاحية (شهر / سنة) *</label>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                ref={editMonthRef}
+                type="number"
+                maxLength={2}
+                placeholder="شهر"
+                className="h-[48px] bg-white border border-[#788992] rounded-[9px] px-3 text-[16px] text-center text-[#142c38] focus:border-[#0f665f] focus:outline-none"
+                value={editExpiryMonth}
+                onChange={(e) => {
+                  setEditExpiryMonth(e.target.value);
+                  if (editError) setEditError(null);
+                }}
+                onKeyDown={(e) => handleEnterNext(e, editYearRef)}
+              />
+              <input
+                ref={editYearRef}
+                type="number"
+                maxLength={4}
+                placeholder="سنة"
+                className="h-[48px] bg-white border border-[#788992] rounded-[9px] px-3 text-[16px] text-center text-[#142c38] focus:border-[#0f665f] focus:outline-none"
+                value={editExpiryYear}
+                onChange={(e) => {
+                  setEditExpiryYear(e.target.value);
+                  if (editError) setEditError(null);
+                }}
+              />
+            </div>
+          </div>
+
+          {editError && (
+            <div className="bg-[#fceeef] border border-[#ce8a8f] rounded-[9px] p-3 text-[14px] text-[#9e2a2b]">
+              {editError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="h-[50px] rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] disabled:opacity-60 text-white font-semibold text-[16px] cursor-pointer transition-colors mt-1"
+          >
+            {submitting ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+
+      {/* Transfer Drawer */}
+      <SlideOverDrawer
+        open={transferVisible}
+        title="نقل مخزون"
+        onClose={() => setTransferVisible(false)}
+      >
+        <form onSubmit={handleConfirmTransfer} className="flex flex-col gap-3.5">
+          <div className="bg-[#e6f4f0] rounded-[12px] p-3.5">
+            <div className="text-[17px] font-bold text-[#142c38]">{batch.products?.name}</div>
+            <div className="text-[14px] font-medium text-[#0f665f] mt-0.5">
+              المتاح: {batch.quantity} وحدة • LOT {batch.lot}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[15px] font-medium text-[#142c38]">الكمية المراد تحويلها *</label>
+            <input
+              ref={transferQuantityRef}
+              type="number"
+              className={`h-[48px] bg-white border rounded-[9px] px-3.5 text-[16px] focus:outline-none text-right ${
+                transferQtyError
+                  ? 'border-[#9e2a2b] text-[#9e2a2b] ring-1 ring-[#9e2a2b]'
+                  : 'border-[#788992] text-[#142c38] focus:border-[#0f665f]'
+              }`}
+              value={transferQuantity}
+              onChange={(e) => {
+                setTransferQuantity(e.target.value);
+                if (transferSubmitError) setTransferSubmitError(null);
+              }}
+            />
+            {transferQtyError ? (
+              <p className="text-[14px] text-[#9e2a2b]">{transferQtyError}</p>
+            ) : remainingAfterTransfer !== null ? (
+              <p className="text-[14px] text-[#0f665f]">
+                المتبقي بعد التحويل: {remainingAfterTransfer} وحدة
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="text-[15px] font-medium text-[#142c38]">المستودع الوجهة *</label>
+            {otherWarehouses.map((w) => {
+              const selected = transferTargetWarehouseId === w.id;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => setTransferTargetWarehouseId(w.id)}
+                  className={`h-[50px] px-4 rounded-[10px] border flex items-center justify-between cursor-pointer transition-colors ${
+                    selected
+                      ? 'border-[#0f665f] bg-white'
+                      : 'border-[#788992] bg-white hover:bg-[#f4f7f8]'
+                  }`}
+                >
+                  <span className="text-[16px] font-medium text-[#142c38]">{w.name}</span>
+                  <span
+                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
+                      selected ? 'border-[#0f665f] bg-[#e6f4f0]' : 'border-[#788992]'
+                    }`}
+                  >
+                    {selected && <span className="w-2.5 h-2.5 rounded-full bg-[#0f665f]" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-[15px] font-medium text-[#142c38]">ملاحظة (اختياري)</label>
+            <textarea
+              className="min-h-[76px] bg-white border border-[#788992] rounded-[9px] p-3 text-[15px] text-[#142c38] focus:border-[#0f665f] focus:outline-none resize-none text-right"
+              value={transferNote}
+              onChange={(e) => setTransferNote(e.target.value)}
+            />
+          </div>
+
+          {transferSubmitError && (
+            <div className="bg-[#fceeef] border border-[#ce8a8f] rounded-[9px] p-3 text-[14px] text-[#9e2a2b]">
+              {transferSubmitError}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting || !transferTargetWarehouseId || !isTransferQtyValid}
+            className="h-[50px] rounded-[10px] bg-[#0f665f] hover:bg-[#0c524c] disabled:bg-[#cfd8dc] disabled:text-[#41545f] text-white font-semibold text-[16px] cursor-pointer transition-colors mt-1"
+          >
+            {submitting ? 'جارٍ النقل...' : 'تأكيد التحويل'}
+          </button>
+        </form>
+      </SlideOverDrawer>
+
+      {/* Delete Batch Confirmation */}
+      <ConfirmDeleteDrawer
+        open={deleteVisible}
+        title="حذف الدفعة؟"
+        message={
+          deleteError
+            ? deleteError
+            : `سيُحذف ${batch.products?.name} (${batch.lot}) بكمية ${batch.quantity} وحدة نهائياً.`
+        }
+        confirmLabel="حذف الدفعة"
+        loading={submitting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteVisible(false)}
+      />
+    </AppShell>
+  );
 }

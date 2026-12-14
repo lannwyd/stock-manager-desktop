@@ -22,6 +22,7 @@ type WarehouseContextType = {
     selectedWarehouseId: string | null;
     setSelectedWarehouseId: (id: string) => void;
     selectedWarehouse: Warehouse | undefined;
+    lastUpdated: Date | null;
 };
 
 export type { Warehouse, Section, Floor, Product, HistoryItem ,WarehouseContextType};
