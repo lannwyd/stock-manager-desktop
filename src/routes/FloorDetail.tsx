@@ -51,6 +51,8 @@ export default function FloorDetail() {
       .sort((a, b) => (a.products?.name ?? '').localeCompare(b.products?.name ?? '', 'ar'))
       .map((batch) => ({
         ...batch,
+        warehouseId: selectedWarehouse?.id ?? '',
+        warehouseName: selectedWarehouse?.name ?? '',
         sectionId: section.id,
         sectionName: section.name,
         floorId: floor.id,
@@ -64,7 +66,7 @@ export default function FloorDetail() {
         b.products?.name.toLowerCase().includes(query) ||
         b.products?.dci.toLowerCase().includes(query)
     );
-  }, [floor, section, search]);
+  }, [floor, section, selectedWarehouse, search]);
 
   if (loading) {
     return (
@@ -281,7 +283,6 @@ export default function FloorDetail() {
         <BatchesTable
           batches={filteredBatches}
           warehouseName={selectedWarehouse?.name}
-          showLotInSubtext
         />
       )}
 

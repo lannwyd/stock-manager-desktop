@@ -6,6 +6,8 @@ export type BatchWithLocation = {
   expiry_date: string;
   quantity: number;
   products: { id: string; name: string; dci: string };
+  warehouseId: string;
+  warehouseName: string;
   sectionId: string;
   sectionName: string;
   floorId: string;
@@ -39,13 +41,17 @@ export function formatMedicineCount(count: number): string {
   return `${count} دواء`;
 }
 
-/** Flattens all stock batches in a warehouse with section & floor metadata. */
+/** Flattens all stock batches in a warehouse with warehouse, section & floor metadata. */
 export function getWarehouseBatches(warehouse?: Warehouse | null): BatchWithLocation[] {
+  const warehouseId = warehouse?.id ?? '';
+  const warehouseName = warehouse?.name ?? '';
   const sections = warehouse?.sections ?? [];
   return sections.flatMap((section) =>
     (section.floors ?? []).flatMap((floor) =>
       (floor.stock_batches ?? []).map((batch) => ({
         ...batch,
+        warehouseId,
+        warehouseName,
         sectionId: section.id,
         sectionName: section.name,
         floorId: floor.id,
@@ -53,6 +59,11 @@ export function getWarehouseBatches(warehouse?: Warehouse | null): BatchWithLoca
       }))
     )
   );
+}
+
+/** Flattens all stock batches across every warehouse. */
+export function getAllWarehousesBatches(warehouses: Warehouse[]): BatchWithLocation[] {
+  return warehouses.flatMap((warehouse) => getWarehouseBatches(warehouse));
 }
 
 /** Counts distinct product names across an array of sections. */

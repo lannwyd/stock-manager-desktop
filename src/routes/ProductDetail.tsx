@@ -81,12 +81,13 @@ export default function ProductDetail() {
     );
   }
 
-  let location: { warehouseName: string; sectionName: string; floorName: string } | null = null;
+  let location: { warehouseId: string; warehouseName: string; sectionName: string; floorName: string } | null = null;
   for (const warehouse of warehouses) {
     for (const section of warehouse.sections ?? []) {
       for (const floor of section.floors ?? []) {
         if ((floor.stock_batches ?? []).some((b) => b.id === batch.id)) {
           location = {
+            warehouseId: warehouse.id,
             warehouseName: warehouse.name,
             sectionName: section.name,
             floorName: floor.name,
@@ -96,7 +97,9 @@ export default function ProductDetail() {
     }
   }
 
-  const otherWarehouses = warehouses.filter((w) => w.id !== selectedWarehouse?.id);
+  const sourceWarehouse =
+    warehouses.find((w) => w.id === location?.warehouseId) ?? selectedWarehouse;
+  const otherWarehouses = warehouses.filter((w) => w.id !== sourceWarehouse?.id);
 
   const parsedTransferQty = parseInt(transferQuantity, 10);
   const isTransferQtyEmpty = transferQuantity.trim() === '';
@@ -199,7 +202,7 @@ export default function ProductDetail() {
 
   const handleConfirmTransfer = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!transferTargetWarehouseId || !selectedWarehouse || !isTransferQtyValid) return;
+    if (!transferTargetWarehouseId || !sourceWarehouse || !isTransferQtyValid) return;
 
     setTransferSubmitError(null);
     setSubmitting(true);
@@ -208,7 +211,7 @@ export default function ProductDetail() {
       batch_id: batch.id,
       quantity: parsedTransferQty,
       movement_type: 'transfer',
-      from_warehouse_id: selectedWarehouse.id,
+      from_warehouse_id: sourceWarehouse.id,
       to_warehouse_id: transferTargetWarehouseId,
       note: transferNote.trim() || null,
       product_name: batch.products?.name ?? null,
@@ -282,21 +285,17 @@ export default function ProductDetail() {
       onRefresh={onRefresh}
       refreshing={refreshing}
     >
-      {/* Location + Expiry Pill */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {location && (
+      {/* Location Pill */}
+      {location && (
+        <div className="flex">
           <div className="bg-white border border-[#dce5e9] rounded-[12px] px-4 py-2.5 flex items-center gap-2 text-[#0f665f]">
             <MapPin size={18} className="shrink-0" />
             <span className="text-[15px] font-medium">
               {location.warehouseName} · {location.sectionName} · {location.floorName}
             </span>
           </div>
-        )}
-
-        <span className="px-4 py-2 rounded-full bg-[#e6f4f0] text-[#0f665f] font-semibold text-[14.5px]">
-          الصلاحية {formatMonthYear(batch.expiry_date)}
-        </span>
-      </div>
+        </div>
+      )}
 
       {/* Split Details Card */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4">

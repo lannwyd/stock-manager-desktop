@@ -103,7 +103,7 @@ export default function Home() {
               </div>
             ) : (
               <div className="flex flex-col gap-3">
-                {sections.slice(0, 2).map((item) => {
+                {sections.map((item) => {
                   const distinctCount = countDistinctProductsInSection(item);
                   return (
                     <Link

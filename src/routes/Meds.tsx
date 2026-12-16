@@ -1,11 +1,11 @@
-import { ArrowUpDown, Pill, Search, SearchX, X } from 'lucide-react';
+import { ArrowUpDown, Building2, Pill, Search, SearchX, X } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { AppShell } from '../components/layout/AppShell';
 import { BatchesTable } from '../components/shared/BatchesTable';
 import { EmptyStateCard } from '../components/shared/EmptyStateCard';
 import { StateView } from '../components/shared/StateView';
 import { useWarehouseContext } from '../context/warehouseContext';
-import { getWarehouseBatches } from '../lib/inventory';
+import { getAllWarehousesBatches } from '../lib/inventory';
 
 type SortMode = 'name' | 'expiry_asc' | 'expiry_desc';
 
@@ -16,8 +16,9 @@ const SORT_LABELS: Record<SortMode, string> = {
 };
 
 export default function Meds() {
-  const { selectedWarehouse, loading, error, refresh } = useWarehouseContext();
+  const { warehouses, loading, error, refresh } = useWarehouseContext();
   const [search, setSearch] = useState('');
+  const [warehouseFilter, setWarehouseFilter] = useState<string>('all');
   const [sortMode, setSortMode] = useState<SortMode>('name');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -27,16 +28,20 @@ export default function Meds() {
     setRefreshing(false);
   }, [refresh]);
 
-  const allBatches = useMemo(() => getWarehouseBatches(selectedWarehouse), [selectedWarehouse]);
+  const allBatches = useMemo(() => getAllWarehousesBatches(warehouses), [warehouses]);
 
   const filteredBatches = useMemo(() => {
     let list = allBatches;
+    if (warehouseFilter !== 'all') {
+      list = list.filter((b) => b.warehouseId === warehouseFilter);
+    }
     if (search.trim()) {
       const query = search.trim().toLowerCase();
       list = list.filter(
         (b) =>
           b.products?.name?.toLowerCase().includes(query) ||
-          b.products?.dci?.toLowerCase().includes(query)
+          b.products?.dci?.toLowerCase().includes(query) ||
+          b.lot?.toLowerCase().includes(query)
       );
     }
 
@@ -49,7 +54,7 @@ export default function Meds() {
       sorted.sort((a, b) => (b.expiry_date ?? '').localeCompare(a.expiry_date ?? ''));
     }
     return sorted;
-  }, [allBatches, search, sortMode]);
+  }, [allBatches, warehouseFilter, search, sortMode]);
 
   if (loading) {
     return (
@@ -68,6 +73,7 @@ export default function Meds() {
   }
 
   const isSearching = search.trim().length > 0;
+  const hasActiveFilter = isSearching || warehouseFilter !== 'all';
 
   return (
     <AppShell
@@ -77,14 +83,14 @@ export default function Meds() {
       onRefresh={onRefresh}
       refreshing={refreshing}
     >
-      {/* Search + Sort Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+      {/* Search + Warehouse Filter + Sort Toolbar */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
         <div className="flex-1 flex items-center bg-white h-[50px] rounded-[12px] border border-[#788992] px-4 gap-3 focus-within:border-[#0f665f] focus-within:ring-1 focus-within:ring-[#0f665f]">
           <Search size={20} className="text-[#41545f] shrink-0" />
           <input
             className="flex-1 h-full text-[16px] text-[#142c38] placeholder:text-[#788992] bg-transparent outline-none text-right"
             value={search}
-            placeholder="ابحث باسم الدواء أو DCI..."
+            placeholder="ابحث باسم الدواء أو DCI أو LOT..."
             onChange={(e) => setSearch(e.target.value)}
             autoCorrect="off"
           />
@@ -100,23 +106,45 @@ export default function Meds() {
           )}
         </div>
 
-        <div className="relative sm:w-[210px]">
-          <ArrowUpDown
-            size={16}
-            className="text-[#41545f] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <select
-            value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as SortMode)}
-            aria-label="الترتيب"
-            className="w-full h-[50px] bg-white border border-[#788992] rounded-[12px] pr-10 pl-4 text-[15px] font-medium text-[#142c38] focus:border-[#0f665f] focus:outline-none cursor-pointer"
-          >
-            {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
-              <option key={mode} value={mode}>
-                الترتيب: {SORT_LABELS[mode]}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative sm:w-[200px]">
+            <Building2
+              size={16}
+              className="text-[#41545f] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <select
+              value={warehouseFilter}
+              onChange={(e) => setWarehouseFilter(e.target.value)}
+              aria-label="المستودع"
+              className="w-full h-[50px] bg-white border border-[#788992] rounded-[12px] pr-10 pl-4 text-[15px] font-medium text-[#142c38] focus:border-[#0f665f] focus:outline-none cursor-pointer"
+            >
+              <option value="all">المستودع: الكل</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="relative sm:w-[210px]">
+            <ArrowUpDown
+              size={16}
+              className="text-[#41545f] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <select
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              aria-label="الترتيب"
+              className="w-full h-[50px] bg-white border border-[#788992] rounded-[12px] pr-10 pl-4 text-[15px] font-medium text-[#142c38] focus:border-[#0f665f] focus:outline-none cursor-pointer"
+            >
+              {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
+                <option key={mode} value={mode}>
+                  الترتيب: {SORT_LABELS[mode]}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -128,18 +156,21 @@ export default function Meds() {
       </div>
 
       {filteredBatches.length === 0 ? (
-        isSearching ? (
+        hasActiveFilter ? (
           <EmptyStateCard
             icon={<SearchX size={32} />}
             title="لا توجد نتائج مطابقة"
-            actionLabel="مسح البحث"
-            onAction={() => setSearch('')}
+            actionLabel="إعادة تعيين البحث"
+            onAction={() => {
+              setSearch('');
+              setWarehouseFilter('all');
+            }}
           />
         ) : (
           <EmptyStateCard icon={<Pill size={32} />} title="لا توجد أدوية بعد" />
         )
       ) : (
-        <BatchesTable batches={filteredBatches} warehouseName={selectedWarehouse?.name} />
+        <BatchesTable batches={filteredBatches} />
       )}
     </AppShell>
   );
